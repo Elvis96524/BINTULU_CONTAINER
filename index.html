@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Records</title>
+<meta name="theme-color" content="#0f5e7a">
+<meta name="description" content="Container, certificate, vessel loading and repair records">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Containers">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg:#f4f6f8; --card:#fff; --ink:#1d2733; --muted:#6b7785; --line:#dde3ea;
+    --brand:#0f5e7a; --brand-d:#0a4358; --ok:#1e8a4c; --warn:#c98a00; --bad:#c0392b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); font-size:15px; }
+  header { background:var(--brand); color:#fff; padding:12px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size:19px; }
+  .hright { display:flex; gap:10px; align-items:center; }
+  .hright input { padding:6px 9px; border-radius:6px; border:1px solid rgba(255,255,255,.4); background:rgba(255,255,255,.15); color:#fff; width:150px; }
+  .hright input::placeholder { color:rgba(255,255,255,.7); }
+  .menu { position:relative; }
+  .menu summary { list-style:none; cursor:pointer; background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.4); padding:6px 12px; border-radius:6px; font-size:13px; }
+  .menu summary::-webkit-details-marker { display:none; }
+  .menu .items { position:absolute; right:0; top:110%; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.15); min-width:190px; z-index:5; overflow:hidden; }
+  .menu .items button { display:block; width:100%; text-align:left; background:none; border:none; padding:10px 14px; cursor:pointer; font-size:14px; }
+  .menu .items button:hover { background:#f0f4f7; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; overflow-x:auto; border-bottom:1px solid var(--line); }
+  nav button { border:1px solid var(--line); border-bottom:none; background:#e8edf2; padding:10px 16px; border-radius:8px 8px 0 0; cursor:pointer; font-size:15px; color:var(--muted); white-space:nowrap; }
+  nav button.active { background:var(--card); color:var(--brand-d); font-weight:600; }
+  nav .count { background:var(--brand); color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; margin-left:6px; }
+  main { padding:18px 20px 40px; max-width:1300px; margin:0 auto; }
+  section { display:none; }
+  section.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { margin:0 0 4px; font-size:16px; }
+  .card p.hint { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  form, .moregrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  .datetime { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,220px)); gap:12px; }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field.wide { grid-column:1 / -1; }
+  label { font-size:12px; color:var(--muted); font-weight:600; }
+  label .req { color:var(--bad); }
+  input, select, textarea { font:inherit; padding:10px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:2px solid #8fc4d8; border-color:var(--brand); }
+  textarea { resize:vertical; min-height:56px; }
+  details.more { grid-column:1 / -1; }
+  details.more summary { cursor:pointer; color:var(--brand); font-size:13px; font-weight:600; padding:2px 0; }
+  details.more .moregrid { margin-top:10px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg label { position:relative; margin:0; }
+  .seg input { position:absolute; opacity:0; width:1px; height:1px; }
+  .seg span { display:block; padding:9px 16px; border:1px solid var(--line); border-radius:20px; background:#fff; cursor:pointer; font-size:14px; color:var(--ink); font-weight:500; }
+  .seg input:checked + span { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .seg input:focus-visible + span { outline:2px solid #8fc4d8; }
+  .submit { grid-column:1 / -1; }
+  .btn { background:var(--brand); color:#fff; border:none; padding:11px 24px; border-radius:6px; cursor:pointer; font-size:15px; font-weight:600; }
+  .btn:hover { background:var(--brand-d); }
+  .btn.sm { padding:7px 16px; font-size:14px; min-width:92px; }
+  .btn.warn { background:var(--warn); }
+  .btn.warn:hover { background:#a87100; }
+  .toolbar { margin-bottom:10px; }
+  .toolbar input { width:100%; }
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; min-width:600px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#f0f4f7; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; }
+  tr:hover td { background:#fafcfd; }
+  .empty { text-align:center; color:var(--muted); padding:26px !important; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .b-ok { background:#e0f3e8; color:var(--ok); }
+  .b-warn { background:#fdf1d3; color:var(--warn); }
+  .b-bad { background:#fbe2df; color:var(--bad); }
+  .b-neutral { background:#e8edf2; color:var(--muted); }
+  .del { background:none; border:none; color:var(--bad); cursor:pointer; font-size:15px; padding:0 4px; }
+  td select { padding:4px 6px; font-size:13px; }
+  .certline { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:3px 0; border-bottom:1px dotted var(--line); }
+  .certline:last-child { border-bottom:none; }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--brand); border-radius:10px; padding:12px 14px; }
+  .tile .n { font-size:28px; font-weight:700; line-height:1.1; }
+  .tile .t { font-size:12px; color:var(--muted); font-weight:600; margin-top:2px; }
+  .tile.warn { border-left-color:var(--warn); } .tile.bad { border-left-color:var(--bad); } .tile.ok { border-left-color:var(--ok); }
+  .attn { padding:8px 0; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .attn:last-child { border-bottom:none; }
+  .hidden { display:none !important; }
+  .btn.sec { background:#e8edf2; color:var(--ink); }
+  .btn.sec:hover { background:#d8dfe6; }
+  .b-info { background:#dce9f7; color:#1f5fa6; }
+  .vcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-bottom:16px; }
+  .vcard { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--brand); border-radius:10px; padding:14px; cursor:pointer; }
+  .vcard:hover { box-shadow:0 4px 14px rgba(0,0,0,.10); border-color:var(--brand); }
+  .vcard:focus-visible { outline:2px solid #8fc4d8; }
+  .sumbar { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:4px 0 10px; }
+  .sumbar .sumh { margin:0; }
+  .submit .btn + .btn { margin-left:8px; }
+  .vrows { margin-top:10px; border-top:1px dashed var(--line); padding-top:6px; }
+  .vrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:3px 0; }
+  dialog { border:none; border-radius:12px; padding:20px; width:min(560px,92vw); box-shadow:0 12px 40px rgba(0,0,0,.3); color:var(--ink); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  .alertbox { background:#fdf1d3; border:1px solid #efd58a; color:#7a5600; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-weight:600; }
+  .thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
+  .thumb { margin:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; }
+  .thumb img { display:block; width:100%; height:110px; object-fit:cover; cursor:zoom-in; }
+  .thumb figcaption { padding:4px 6px; }
+  .menu .items button.sep { border-top:1px solid var(--line); }
+  .pwerr { grid-column:1 / -1; color:var(--bad); font-weight:600; font-size:13px; min-height:1em; }
+  dialog.wide { width:min(760px,94vw); }
+  dialog h3 { margin:0; font-size:18px; grid-column:1 / -1; }
+  .sumh { margin:4px 0 10px; font-size:16px; }
+  .vname { font-size:17px; font-weight:700; margin-bottom:2px; }
+  .vbadges { margin-top:10px; display:flex; gap:6px; flex-wrap:wrap; }
+  .vhead { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .addrow { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-top:12px; }
+  .addrow .field { min-width:240px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1d2733; color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:9; max-width:90%; text-align:center; }
+  .toast.show { opacity:1; }
+  .storebar { margin:0; padding:10px 16px; font-weight:600; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .storebar.warn { background:#fdf1d3; color:#7a5600; border-bottom:1px solid #efd58a; }
+  .storebar.full { background:#fbe0e0; color:#9b1c1c; border-bottom:1px solid #eaa; }
+  .meter { height:14px; border-radius:7px; background:#e6ebf0; overflow:hidden; }
+  .meterfill { height:100%; background:#2f8f5b; width:0; }
+  .meterfill.warn { background:#d99a00; } .meterfill.full { background:#c0392b; }
+  .thumb.stub .stubbox { height:110px; display:flex; align-items:center; justify-content:center; font-size:38px; background:#f1f4f7; }
+  .moregrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  @media print {
+    .storebar { display:none !important; }
+    header, nav, form, .toolbar, .del, .btn, .hint, .datetime, td select { display:none !important; }
+    section { display:block !important; page-break-after:always; }
+    body { background:#fff; }
+    .card { border:none; padding:0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Container Records</h1>
+  <div class="hright">
+    <input id="userName" placeholder="Your name (auto-fills “by”)">
+    <details class="menu">
+      <summary>⋯ Tools</summary>
+      <div class="items">
+        <button id="mExport">Export this page (CSV)</button>
+        <button id="mPrint">Print</button>
+        <button id="mSave">Save data.json (encrypted)</button>
+        <button id="mOpen">Open data.json file</button>
+        <button id="mStore">Photo storage &amp; archive…</button>
+        <button id="mPw">Change data.json password</button>
+        <button id="mGhPush" class="sep">Push to GitHub</button>
+        <button id="mGhPull">Pull from GitHub</button>
+        <button id="mGhSet">GitHub sync settings…</button>
+      </div>
+    </details>
+    <input type="file" id="restoreFile" accept=".json" hidden>
+  </div>
+</header>
+
+<nav id="tabs"></nav>
+<div id="storebar" class="storebar hidden"></div>
+<main>
+  <section id="sec-summary"></section>
+  <section id="sec-register"></section>
+  <section id="sec-loading"></section>
+  <section id="sec-repair"></section>
+</main>
+<datalist id="dl-containers"></datalist>
+<datalist id="dl-places"></datalist>
+<datalist id="dl-certs"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var STORE = "containerRecords.v2", USER_KEY = "containerRecords.user";
+
+  // ---------- helpers ----------
+  function $(s) { return document.querySelector(s); }
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function todayStr() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function nowStr() { var d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function daysBetween(a, b) { return Math.max(0, Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000)); }
+  function toast(msg) { var t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove("show"); }, 2600); }
+  function val(form, n) { var el = form.elements[n]; return el && el.value ? el.value.trim() : ""; }
+  function userName() { return $("#userName").value.trim(); }
+
+  function fld(name, label, type, o) {
+    o = o || {};
+    var common = ' name="' + name + '"' + (o.req ? " required" : "");
+    var ctl;
+    if (type === "select") {
+      ctl = "<select" + common + '><option value="">' + esc(o.blank || "— select —") + "</option>" + (o.options || []).map(function (x) { return "<option>" + esc(x) + "</option>"; }).join("") + "</select>";
+    } else if (type === "textarea") {
+      ctl = "<textarea" + common + "></textarea>";
+    } else {
+      ctl = '<input type="' + type + '"' + common + (type === "number" ? ' step="any" min="0" inputmode="decimal"' : "") +
+        (o.ph ? ' placeholder="' + esc(o.ph) + '"' : "") + (o.upper ? ' style="text-transform:uppercase"' : "") + (o.list ? ' list="' + o.list + '"' : "") + ' autocomplete="off">';
+    }
+    return '<div class="field' + (o.wide ? " wide" : "") + '"><label>' + esc(label) + (o.req ? ' <span class="req">*</span>' : "") + "</label>" + ctl + "</div>";
+  }
+  function seg(name, label, options, def) {
+    return '<div class="field wide"><label>' + esc(label) + (def ? "" : ' <span class="req">*</span>') + '</label><div class="seg">' +
+      options.map(function (o) { return '<label><input type="radio" name="' + name + '" value="' + esc(o) + '"' + (o === def ? " checked" : "") + (def ? "" : " required") + "><span>" + esc(o) + "</span></label>"; }).join("") + "</div></div>";
+  }
+  function more(html) { return '<details class="more"><summary>More details (optional)</summary><div class="moregrid">' + html + "</div></details>"; }
+  function searchCard(id, placeholder, head) {
+    return '<div class="card"><div class="toolbar"><input type="search" id="q-' + id + '" placeholder="' + esc(placeholder) + '"></div><div class="tablewrap"><table><thead><tr>' +
+      head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + '</tr></thead><tbody id="tb-' + id + '"></tbody></table></div></div>';
+  }
+  function emptyRow(cols, any, none) { return '<tr><td class="empty" colspan="' + cols + '">' + (any ? "No records match your search." : none) + "</td></tr>"; }
+  function delBtn(kind, id) { return '<td><button class="del" title="Delete" data-del="' + kind + ":" + id + '">✕</button></td>'; }
+  function match(r, q) { return !q || JSON.stringify(r).toLowerCase().indexOf(q) > -1; }
+
+  // ---------- storage ----------
+  var data = load();
+  function load() {
+    var d = {};
+    try { d = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
+    if (typeof d !== "object" || Array.isArray(d)) d = {};
+    ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs"].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    return d;
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { toast("Could not save to browser storage"); } }
+
+  // ---------- domain logic ----------
+  function certStatus(expiry) {
+    if (!expiry) return { text: "—", cls: "b-neutral", lvl: 0 };
+    var days = Math.round((new Date(expiry + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000);
+    if (days < 0) return { text: "Expired " + (-days) + "d ago", cls: "b-bad", lvl: 3 };
+    if (days <= 30) return { text: "Expires in " + days + "d", cls: "b-warn", lvl: 2 };
+    return { text: "Valid", cls: "b-ok", lvl: 1 };
+  }
+  function certsOf(no) { return data.certs.filter(function (c) { return c.container === no; }); }
+  // latest certificate per type (a renewed certificate replaces the old one)
+  function latestCerts(no) {
+    var m = {};
+    certsOf(no).forEach(function (c) { var k = (c.certType || "").trim().toLowerCase(); if (!m[k] || c.expiry > m[k].expiry) m[k] = c; });
+    return Object.keys(m).map(function (k) { return m[k]; });
+  }
+  function overallCert(no) {
+    var l = latestCerts(no), w = 0;
+    if (!l.length) return { text: "No certificate", cls: "b-neutral", lvl: 0 };
+    l.forEach(function (c) { w = Math.max(w, certStatus(c.expiry).lvl); });
+    return { 1: { text: "All valid", cls: "b-ok", lvl: 1 }, 2: { text: "Expiring soon", cls: "b-warn", lvl: 2 }, 3: { text: "Expired", cls: "b-bad", lvl: 3 } }[w];
+  }
+  function activeLoad(no) { return data.loads.filter(function (l) { return l.container === no && l.status === "Loaded"; })[0]; }
+  function statusOf(no) {
+    var al = activeLoad(no);
+    if (al) return { text: "Loaded", cls: "b-warn", since: al.date + " " + (al.start || "") + (al.vessel ? " · " + al.vessel : ""), days: daysBetween(al.date, todayStr()) };
+    var rc = data.containers.filter(function (x) { return x.no === no; })[0], rv = rc && rc.vessel ? vesselById(rc.vessel) : null;
+    if (rv) return { text: "Reserved", cls: "b-info", since: "for " + rv.name, days: null };
+    var last = data.loads.filter(function (l) { return l.container === no && l.status === "Backloaded" && l.bl; })
+      .sort(function (a, b) { return (b.bl.date + b.bl.time).localeCompare(a.bl.date + a.bl.time); })[0];
+    if (last) return { text: "Backloaded", cls: "b-ok", since: last.bl.date + " " + (last.bl.time || ""), days: null };
+    return { text: "Not loaded", cls: "b-neutral", since: "", days: null };
+  }
+  function openRepairs(no) { return data.repair.filter(function (r) { return (!no || r.container === no) && r.status !== "Completed" && r.status !== "Rejected"; }); }
+  function nextReqNo() {
+    var y = new Date().getFullYear(), n = 0;
+    data.repair.forEach(function (r) { var m = /^MR-(\d{4})-(\d+)$/.exec(r.reqNo || ""); if (m && +m[1] === y) n = Math.max(n, +m[2]); });
+    return "MR-" + y + "-" + ("000" + (n + 1)).slice(-4);
+  }
+
+  // ---------- tabs ----------
+  var TABS = [["summary", "Summary", 0], ["register", "Containers & Certificates", 1], ["loading", "Movement History", 1], ["repair", "Repair Requests", 1]];
+  var cur = "summary";
+  var tabsEl = $("#tabs");
+  TABS.forEach(function (t) {
+    var b = document.createElement("button");
+    b.dataset.id = t[0];
+    b.innerHTML = esc(t[1]) + (t[2] ? '<span class="count" id="cnt-' + t[0] + '">0</span>' : "");
+    b.onclick = function () { activate(t[0]); };
+    tabsEl.appendChild(b);
+  });
+  function activate(id) {
+    cur = id;
+    Array.prototype.forEach.call(tabsEl.children, function (b) { b.classList.toggle("active", b.dataset.id === id); });
+    TABS.forEach(function (t) { $("#sec-" + t[0]).classList.toggle("active", t[0] === id); });
+    try { sessionStorage.setItem("containerRecords.tab", id); } catch (e) {}
+  }
+
+  // ---------- page 1: summary ----------
+  function buildSummary() {
+    $("#sec-summary").innerHTML =
+      '<div class="tiles" id="tiles"></div>' +
+      '<div class="sumbar"><h2 class="sumh">Vessels</h2><button class="btn sm" type="button" id="sum-addv">+ Add Vessel</button></div>' +
+      '<div class="vcards" id="sum-vessels"></div>' +
+      '<div id="sum-orphans"></div>';
+
+    var d1 = document.createElement("dialog"); d1.id = "dlg-vessel";
+    d1.innerHTML = '<form id="form-sumvessel" autocomplete="off"><h3>Add Vessel</h3>' +
+      fld("name", "Vessel Name", "text", { req: 1, ph: "e.g. MV Sea Star" }) +
+      '<div class="field wide"><label>Choose containers from the registered list</label><div class="seg" id="sum-boxes"></div></div>' +
+      '<div class="submit"><button class="btn" type="submit">Create Vessel</button><button class="btn sec" type="button" data-close="dlg-vessel">Cancel</button></div></form>';
+    document.body.appendChild(d1);
+
+    var d2 = document.createElement("dialog"); d2.id = "dlg-load";
+    d2.innerHTML = '<form id="form-load" autocomplete="off"><h3>Change status to Loaded</h3><p class="hint" id="load-sub" style="grid-column:1/-1;margin:0"></p><input type="hidden" name="no">' +
+      fld("date", "Loading Date", "date", { req: 1 }) + fld("time", "Loading Time", "time", { req: 1 }) + fld("trailer", "Trailer Number", "text", { upper: 1, ph: "e.g. WXY 1234" }) +
+      '<div class="submit"><button class="btn warn" type="submit">Confirm Loaded</button><button class="btn sec" type="button" data-close="dlg-load">Cancel</button></div></form>';
+    document.body.appendChild(d2);
+
+    var d3 = document.createElement("dialog"); d3.id = "dlg-back";
+    d3.innerHTML = '<form id="form-back" autocomplete="off"><h3>Change status to Backloaded</h3><p class="hint" id="back-sub" style="grid-column:1/-1;margin:0"></p><input type="hidden" name="no">' +
+      fld("date", "Backload Date", "date", { req: 1 }) + fld("time", "Backload Time", "time", { req: 1 }) +
+      '<div class="submit"><button class="btn warn" type="submit">Confirm Backloaded</button><button class="btn sec" type="button" data-close="dlg-back">Cancel</button></div></form>';
+    document.body.appendChild(d3);
+
+    var d4 = document.createElement("dialog"); d4.id = "dlg-vmanage"; d4.className = "wide";
+    d4.innerHTML = '<div class="vhead"><h3 id="vm-title" style="font-size:20px"></h3><button class="del" type="button" id="vm-del">Delete vessel</button></div>' +
+      '<div class="addrow"><div class="field"><label>Reserve another container for this vessel</label><select id="vm-add-sel"></select></div><button class="btn sm" type="button" id="vm-add">Reserve</button></div>' +
+      '<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Container No.</th><th>Size (L x W x H)</th><th>Status</th><th>Since</th><th>Action</th><th></th></tr></thead><tbody id="tb-vessel"></tbody></table></div>' +
+      '<div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-vmanage">Close</button></div>';
+    document.body.appendChild(d4);
+    d4.addEventListener("close", function () { openVessel = null; });
+
+    $("#form-back").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = this, no = val(f, "no"), l = activeLoad(no), c = boxByNo(no);
+      if (!l || !c) { toast(no + " is not loaded"); $("#dlg-back").close(); return; }
+      var date = val(f, "date"), time = val(f, "time");
+      if ((date + " " + time) < (l.date + " " + (l.start || "00:00"))) { toast("Backload date/time is earlier than the loaded date/time"); return; }
+      l.bl = { date: date, time: time, source: "", reason: "", items: "", qty: "", weight: "", inspection: "", storedAt: "", by: userName(), checkedBy: "", condition: "", remarks: "" };
+      l.status = "Backloaded"; c.vessel = "";
+      save(); $("#dlg-back").close(); renderAll(); toast(no + " → Backloaded (" + date + " " + time + ")");
+    });
+    $("#vm-add").onclick = function () {
+      var no = $("#vm-add-sel").value, c = no && boxByNo(no);
+      if (!c || !openVessel) { toast("Select a container to reserve"); return; }
+      c.vessel = openVessel; save(); renderAll(); toast(no + " reserved");
+    };
+    $("#vm-del").onclick = function () {
+      var v = vesselById(openVessel); if (!v) return;
+      var boxes = vesselBoxes(v._id);
+      if (boxes.some(function (c) { return activeLoad(c.no); })) { toast("Backload the loaded containers first"); return; }
+      if (!confirm('Delete vessel "' + v.name + '"? Its reserved containers will be released.')) return;
+      boxes.forEach(function (c) { c.vessel = ""; });
+      data.vessels = data.vessels.filter(function (x) { return x._id !== v._id; });
+      save(); $("#dlg-vmanage").close(); renderAll();
+    };
+
+    $("#sum-addv").onclick = function () {
+      var f = $("#form-sumvessel"); f.reset();
+      var free = data.containers.filter(function (c) { return !c.vessel && !activeLoad(c.no); });
+      $("#sum-boxes").innerHTML = free.length ? free.map(function (c) {
+        return '<label><input type="checkbox" name="boxes" value="' + esc(c.no) + '"><span>' + esc(c.no) + "</span></label>";
+      }).join("") : '<span class="muted">No free containers — register containers on the Containers &amp; Certificates page first.</span>';
+      $("#dlg-vessel").showModal();
+    };
+    $("#form-sumvessel").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = this, name = val(f, "name");
+      if (data.vessels.some(function (v) { return v.name.toLowerCase() === name.toLowerCase(); })) { toast("A vessel named " + name + " already exists"); return; }
+      var v = { _id: uid(), name: name, etd: "" };
+      var picked = Array.prototype.map.call(f.querySelectorAll("input[name=boxes]:checked"), function (x) { return x.value; });
+      picked.forEach(function (no) { var c = boxByNo(no); if (c && !c.vessel && !activeLoad(no)) c.vessel = v._id; });
+      data.vessels.unshift(v); save(); $("#dlg-vessel").close(); renderAll();
+      toast("Vessel " + name + " created" + (picked.length ? " with " + picked.length + " container(s)" : ""));
+    });
+    $("#form-load").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = this, no = val(f, "no"), c = boxByNo(no); if (!c) return;
+      if (activeLoad(no)) { toast(no + " is already loaded"); return; }
+      if (!cyclePhotos(no).length && !confirm("⚠ " + no + " has no photos yet.\n\nLoad anyway? You can still upload photos after loading, but they will be marked as LATE.")) return;
+      if (overallCert(no).lvl === 3 && !confirm(no + " has an expired certificate. Load anyway?")) return;
+      var date = val(f, "date"), time = val(f, "time"), trailer = val(f, "trailer").toUpperCase();
+      addLoad(c, date, time, trailer); save(); $("#dlg-load").close(); renderAll();
+      toast(no + " → Loaded (" + date + " " + time + (trailer ? ", trailer " + trailer : "") + ")");
+    });
+  }
+  function openLoadDialog(no) {
+    var c = boxByNo(no); if (!c) return;
+    if (activeLoad(no)) { toast(no + " is already loaded"); return; }
+    var v = c.vessel ? vesselById(c.vessel) : null, f = $("#form-load");
+    f.reset(); f.elements.no.value = no; f.elements.date.value = todayStr(); f.elements.time.value = nowStr();
+    $("#load-sub").textContent = no + (v ? "  →  " + v.name : "");
+    $("#dlg-load").showModal();
+  }
+  function renderSummary() {
+    var nos = data.containers.map(function (c) { return c.no; });
+    var loading = nos.filter(function (n) { return activeLoad(n); }).length;
+    var expired = 0, expiring = 0;
+    nos.forEach(function (n) { var l = overallCert(n).lvl; if (l === 3) expired++; else if (l === 2) expiring++; });
+    var open = openRepairs().length;
+    function tile(n, t, c) { return '<div class="tile ' + (c || "") + '"><div class="n">' + n + '</div><div class="t">' + t + "</div></div>"; }
+    $("#tiles").innerHTML = tile(nos.length, "Containers") + tile(loading, "Currently loaded", loading ? "warn" : "") + tile(nos.length - loading, "Not loaded", "ok") +
+      tile(expired, "With expired certificate", expired ? "bad" : "ok") + tile(expiring, "Certificate expiring ≤30 days", expiring ? "warn" : "ok") + tile(open, "Open repair requests", open ? "warn" : "ok");
+
+    $("#sum-vessels").innerHTML = vesselCardsHtml("No vessels yet — tap + Add Vessel above.");
+    var orph = data.containers.filter(function (c) { return activeLoad(c.no) && !c.vessel; });
+    $("#sum-orphans").innerHTML = orph.length ? '<div class="card"><h2>Loaded without a vessel</h2>' + orph.map(function (c) {
+      var st = statusOf(c.no);
+      return '<div class="attn"><span class="mono"><b>' + esc(c.no) + '</b></span><span class="small">Loaded since ' + esc(st.since) + " (" + st.days + 'd)</span><button class="btn sm warn" data-backbox="' + esc(c.no) + '">Backload</button></div>';
+    }).join("") + "</div>" : "";
+  }
+
+  // ---------- page 2: containers & certificates ----------
+  function buildRegister() {
+    $("#sec-register").innerHTML =
+      '<div class="card"><h2>Register Container / Add Certificate</h2><form id="form-register">' +
+      fld("no", "Container No.", "text", { req: 1, upper: 1, list: "dl-containers", ph: "ABCD1234567" }) + fld("size", "Size (L x W x H)", "text", { ph: "e.g. 6.06 x 2.44 x 2.59 m" }) +
+      fld("certType", "Certificate Issuer", "text", { list: "dl-certs", ph: "Type the issuer name" }) + fld("expiry", "Certificate Expiry Date", "date") +
+      more(fld("owner", "Owner", "text") + fld("use", "Purpose / Use", "text") + fld("certNo", "Certificate No.", "text") +
+        fld("issued", "Certificate Issue Date", "date") + fld("remarks", "Remarks", "textarea", { wide: 1 })) +
+      '<div class="submit"><button class="btn" type="submit">Save</button></div></form></div>' +
+      searchCard("register", "Search containers or certificates…", ["Container No.", "Size (L x W x H)", "Status", "Certificates", "Overall", ""]);
+    var f = $("#form-register");
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var no = val(f, "no").toUpperCase(), type = val(f, "certType"), exp = val(f, "expiry"), iss = val(f, "issued");
+      if (!!type !== !!exp) { toast("A certificate needs both Issuer and Expiry Date"); return; }
+      if (iss && exp && exp < iss) { toast("Expiry date is before issue date"); return; }
+      var c = data.containers.filter(function (x) { return x.no === no; })[0], isNew = !c;
+      if (!c) {
+        c = { _id: uid(), no: no, size: "", owner: "", use: "", remarks: "", regDate: todayStr() };
+        data.containers.unshift(c);
+      } else if (!type) { toast(no + " is already registered — fill in a certificate issuer and expiry to add a certificate"); return; }
+      ["size", "owner", "use", "remarks"].forEach(function (k) { if (!c[k] && val(f, k)) c[k] = val(f, k); });
+      if (type) data.certs.push({ _id: uid(), container: no, certType: type, certNo: val(f, "certNo"), issuer: val(f, "issuer"), issued: iss, expiry: exp, remarks: "" });
+      save(); f.reset(); renderAll();
+      toast(isNew ? "Registered " + no + (type ? " with certificate" : "") : "Certificate added to " + no);
+    });
+    $("#q-register").addEventListener("input", renderAll);
+  }
+  function renderRegister() {
+    var q = $("#q-register").value.toLowerCase();
+    var list = data.containers.filter(function (c) { return match({ c: c, certs: certsOf(c.no) }, q); });
+    $("#tb-register").innerHTML = list.length ? list.map(function (c) {
+      var st = statusOf(c.no), ov = overallCert(c.no);
+      var certs = certsOf(c.no).sort(function (a, b) { return a.certType === b.certType ? (a.expiry < b.expiry ? 1 : -1) : (a.certType < b.certType ? -1 : 1); });
+      var ch = certs.length ? certs.map(function (x) {
+        var cs = certStatus(x.expiry);
+        return '<div class="certline"><b>' + esc(x.certType) + "</b>" + (x.certNo ? ' <span class="mono muted small">' + esc(x.certNo) + "</span>" : "") +
+          ' <span class="muted small">exp ' + esc(x.expiry) + '</span> <span class="badge ' + cs.cls + '">' + esc(cs.text) + '</span> <button class="del" title="Delete certificate" data-delcert="' + x._id + '">✕</button></div>';
+      }).join("") : '<span class="muted">None</span>';
+      return '<tr><td class="mono"><b>' + esc(c.no) + "</b></td><td>" + esc(c.size) + '</td><td><span class="badge ' + st.cls + '">' + st.text + "</span></td><td>" + ch +
+        '</td><td><span class="badge ' + ov.cls + '">' + esc(ov.text) + '</span></td><td><button class="del" title="Delete container" data-delcont="' + c._id + '">✕</button></td></tr>';
+    }).join("") : emptyRow(6, data.containers.length, "No containers registered yet.");
+  }
+
+  // ---------- photos (stored in the browser's IndexedDB, not in localStorage) ----------
+  var photos = [], pdb = null, pdbOk = true, photoCtx = null;
+  function pdbOpen(cb) {
+    try {
+      var rq = indexedDB.open("containerRecordsPhotos", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("photos", { keyPath: "id" }); };
+      rq.onsuccess = function () { pdb = rq.result; cb(); };
+      rq.onerror = function () { pdbOk = false; cb(); };
+    } catch (e) { pdbOk = false; cb(); }
+  }
+  function pdbAll(cb) {
+    try { var rq = pdb.transaction("photos").objectStore("photos").getAll(); rq.onsuccess = function () { cb(rq.result || []); }; rq.onerror = function () { cb([]); }; } catch (e) { cb([]); }
+  }
+  function pdbPut(rec) { if (!pdb) return; try { var tx = pdb.transaction("photos", "readwrite"); tx.onabort = tx.onerror = function () { photoSaveFailed(); }; tx.objectStore("photos").put(rec); } catch (e) { photoSaveFailed(); } }
+  function pdbDel(id) { if (!pdb) return; try { pdb.transaction("photos", "readwrite").objectStore("photos").delete(id); } catch (e) {} }
+  function pdbReplace(list) {
+    photos = list;
+    if (!pdb) return;
+    try { var st = pdb.transaction("photos", "readwrite").objectStore("photos"); st.clear(); list.forEach(function (r) { st.put(r); }); } catch (e) {}
+  }
+  // photos of the container's current round: taken before loading (no loadId yet) or after loading (late)
+  function cyclePhotos(no) { var al = activeLoad(no); return photos.filter(function (p) { return p.container === no && (!p.loadId || (al && p.loadId === al._id)); }); }
+  function photosOfLoad(id) { return photos.filter(function (p) { return p.loadId === id; }); }
+  function byTime(a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }
+
+  // Photos are kept Full HD (up to 1920 px) but small: each is squeezed to about 200 KB (WebP where the browser supports it, otherwise JPEG).
+  var PHOTO_TARGET = 200 * 1024;
+  function dataBytes(u) { return Math.round((u.length - u.indexOf(",") - 1) * 0.75); }
+  function photoKB(p) { return Math.max(1, Math.round(dataBytes(p.data) / 1024)); }
+  function encodeCanvas(cv, q) {
+    var u = cv.toDataURL("image/webp", q);
+    return u.indexOf("data:image/webp") === 0 ? u : cv.toDataURL("image/jpeg", q);
+  }
+  // finds the best quality (50-85%) that keeps the photo within the size target; if even 50% is too big it returns that
+  function fitQuality(cv) {
+    var lo = 50, hi = 85, u = encodeCanvas(cv, hi / 100), best;
+    if (dataBytes(u) <= PHOTO_TARGET) return u;
+    u = encodeCanvas(cv, lo / 100);
+    if (dataBytes(u) > PHOTO_TARGET) return u;
+    best = u;
+    while (hi - lo > 5) {
+      var mid = Math.round((lo + hi) / 2); u = encodeCanvas(cv, mid / 100);
+      if (dataBytes(u) <= PHOTO_TARGET) { best = u; lo = mid; } else hi = mid;
+    }
+    return best;
+  }
+  function compressImage(file, cb) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth, h = img.naturalHeight, sizes = [1920, 1600, 1280], out = null, i;
+      for (i = 0; i < sizes.length; i++) {
+        var k = Math.min(1, sizes[i] / Math.max(w, h)), cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        var cx = cv.getContext("2d"); cx.imageSmoothingQuality = "high"; cx.drawImage(img, 0, 0, cv.width, cv.height);
+        out = fitQuality(cv);
+        if (dataBytes(out) <= PHOTO_TARGET || k === 1) break;   // fits, or the original is already smaller than this step
+      }
+      URL.revokeObjectURL(url); cb(out);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+  function addPhoto(file, no, done) {
+    compressImage(file, function (dataUrl) {
+      if (!dataUrl) { done(false); return; }
+      var al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null;
+      var rec = { id: uid(), container: no, loadId: al ? al._id : "", late: !!al, date: todayStr(), time: nowStr(), vessel: v ? v.name : "", by: userName(), data: dataUrl };
+      photos.push(rec); pdbPut(rec); done(true, dataBytes(dataUrl));
+    });
+  }
+  function handlePhotoFiles(input) {
+    var no = photoCtx && photoCtx.mode === "edit" ? photoCtx.no : null;
+    var files = Array.prototype.slice.call(input.files || []); input.value = "";
+    if (!no || !files.length) return;
+    var late = !!activeLoad(no), ok = 0, i = 0, kb = 0;
+    (function next() {
+      if (i >= files.length) {
+        renderAll(); refreshEstimate();
+        toast(ok ? ok + " photo(s) added, " + Math.round(kb) + " KB" + (late ? " — recorded as LATE (taken after loading)" : "") : "Could not read that image");
+        if (ok && !pdbOk) toast("This browser cannot store photos — they will be lost when the page is closed");
+        return;
+      }
+      addPhoto(files[i++], no, function (good, bytes) { if (good) { ok++; kb += bytes / 1024; } next(); });
+    })();
+  }
+
+  function buildPhotoDialogs() {
+    var d = document.createElement("dialog"); d.id = "dlg-photos"; d.className = "wide";
+    d.innerHTML = '<h3 id="ph-title" style="font-size:20px;margin:0"></h3><p class="hint" id="ph-sub" style="margin:4px 0 10px"></p>' +
+      '<div class="alertbox hidden" id="ph-alert"></div>' +
+      '<div class="addrow" id="ph-actions" style="margin:0 0 12px"><button class="btn sm" type="button" id="ph-cam-btn">📷 Take photo</button><button class="btn sm sec" type="button" id="ph-up-btn">Upload photos</button>' +
+      '<input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-up" accept="image/*" multiple hidden></div>' +
+      '<div class="thumbs" id="ph-grid"></div>' +
+      '<div class="addrow hidden" id="ph-arc-row"><button class="btn sm sec" type="button" id="ph-arc-btn">📦 Open archive file to view</button><input type="file" id="ph-arc-file" accept=".json" hidden></div><div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-photos">Close</button></div>';
+    document.body.appendChild(d);
+    d.addEventListener("close", function () { photoCtx = null; viewExtra = null; });
+    var d2 = document.createElement("dialog"); d2.id = "dlg-img"; d2.className = "wide";
+    d2.innerHTML = '<img id="img-big" alt="" style="max-width:100%;max-height:70vh;display:block;margin:0 auto"><p class="small muted" id="img-cap" style="text-align:center"></p><div style="text-align:center"><button class="btn sec" type="button" data-close="dlg-img">Close</button></div>';
+    document.body.appendChild(d2);
+    $("#ph-cam-btn").onclick = function () { $("#ph-cam").click(); };
+    $("#ph-up-btn").onclick = function () { $("#ph-up").click(); };
+    $("#ph-cam").addEventListener("change", function () { handlePhotoFiles(this); });
+    $("#ph-up").addEventListener("change", function () { handlePhotoFiles(this); });
+    $("#ph-arc-btn").onclick = function () { $("#ph-arc-file").click(); };
+    $("#ph-arc-file").addEventListener("change", function () {
+      var f = this.files[0]; this.value = ""; if (!f || !photoCtx) return;
+      var id = photoCtx.loadId, rd = new FileReader();
+      rd.onload = function () { var j; try { j = JSON.parse(rd.result); } catch (e) { toast("That is not a photo archive file"); return; } viewFromArchive(j, id); };
+      rd.readAsText(f);
+    });
+  }
+  function openPhotoDialog(no) { photoCtx = { mode: "edit", no: no }; renderPhotoDialog(); if (photoCtx && !$("#dlg-photos").open) $("#dlg-photos").showModal(); }
+  function openPhotoView(loadId) { photoCtx = { mode: "view", loadId: loadId }; renderPhotoDialog(); if (photoCtx && !$("#dlg-photos").open) $("#dlg-photos").showModal(); }
+  function renderPhotoDialog() {
+    if (!photoCtx) return;
+    var dlg = $("#dlg-photos"), list, title, sub, warn = "", stubs = [], edit = photoCtx.mode === "edit";
+    if (edit) {
+      var no = photoCtx.no, al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null;
+      list = cyclePhotos(no); title = "Photos — " + no;
+      sub = (v ? v.name + " · " : "") + (al ? "Loaded " + al.date + " " + (al.start || "") : "Reserved — take photos before loading");
+      if (al) warn = "⚠ This container is already loaded. Photos added now are recorded as LATE (taken after loading).";
+    } else {
+      var l = data.loads.filter(function (x) { return x._id === photoCtx.loadId; })[0];
+      if (!l) { photoCtx = null; if (dlg.open) dlg.close(); return; }
+      list = photosOfLoad(l._id); title = "Photos — " + l.container;
+      stubs = data.photoStubs.filter(function (x) { return x.loadId === l._id; });
+      if (viewExtra && viewExtra.loadId === l._id) { var shown = {}; viewExtra.photos.forEach(function (x) { shown[x.id] = 1; }); stubs = stubs.filter(function (x) { return !shown[x.id]; }); list = list.concat(viewExtra.photos.filter(function (x) { return !list.some(function (y) { return y.id === x.id; }); })); }
+      sub = (l.vessel ? l.vessel + " · " : "") + "Loaded " + l.date + " " + (l.start || "") + (l.bl ? " · Backloaded " + l.bl.date + " " + (l.bl.time || "") : " · still loaded");
+      if (!list.length && !stubs.length) warn = "⚠ No photos were recorded for this loading.";
+    }
+    var totalKB = list.reduce(function (n, x) { return n + dataBytes(x.data) / 1024; }, 0);
+    $("#ph-title").textContent = title; $("#ph-sub").textContent = sub + (list.length ? " · " + list.length + " photo(s), " + Math.round(totalKB) + " KB" : "");
+    $("#ph-alert").textContent = warn; $("#ph-alert").classList.toggle("hidden", !warn);
+    $("#ph-actions").classList.toggle("hidden", !edit);
+    list = list.slice().sort(byTime);
+    $("#ph-grid").innerHTML = list.length ? list.map(function (p) {
+      return '<figure class="thumb"><img src="' + esc(p.data) + '" alt="Container photo" data-pbig="' + p.id + '">' +
+        '<figcaption class="small">' + esc(p.date) + " " + esc(p.time) + " · " + photoKB(p) + " KB" + (p.late ? ' <span class="badge b-warn">Late</span>' : "") + (edit ? ' <button class="del" type="button" title="Delete photo" data-pdel="' + p.id + '">✕</button>' : "") + "</figcaption></figure>";
+    }).join("") : (stubs.length ? "" : '<div class="muted">No photos yet.</div>');
+    if (stubs.length) $("#ph-grid").innerHTML += stubs.slice().sort(byTime).map(function (p) {
+      return '<figure class="thumb stub"><div class="stubbox">📦</div><figcaption class="small">' + esc(p.date) + " " + esc(p.time) + " · " + p.kb + " KB · in archive" + (p.late ? ' <span class="badge b-warn">Late</span>' : "") + "</figcaption></figure>";
+    }).join("");
+    $("#ph-arc-row").classList.toggle("hidden", !(!edit && stubs.length));
+  }
+  function photoBtn(no) {
+    return '<button class="btn sm sec" type="button" data-photos="' + esc(no) + '" title="Container photos">📷 ' + cyclePhotos(no).length + "</button>";
+  }
+  function photoWarn(no) {
+    var al = activeLoad(no); if (!al) return "";
+    var ph = cyclePhotos(no);
+    return !ph.length ? '<span class="badge b-bad">⚠ No photos</span>' : ph.some(function (p) { return p.late; }) ? '<span class="badge b-warn">⚠ Late photos</span>' : "";
+  }
+
+  // ---------- photo storage meter, archive and recovery ----------
+  var BUDGETS = [50, 100, 250, 500, 1000];            // MB of photos kept on the device
+  var storageEst = null, saveFailed = false, viewExtra = null;
+  function budgetChoice() { var v = 100; try { v = +localStorage.getItem("containerRecords.photoMB") || 100; } catch (e) {} return BUDGETS.indexOf(v) > -1 ? v : 100; }
+  function photoBudget() { var b = budgetChoice() * 1048576, q = storageEst && storageEst.quota; return q ? Math.min(b, Math.round(q * 0.6)) : b; }
+  function photoBytes() { return photos.reduce(function (n, p) { return n + dataBytes(p.data); }, 0); }
+  function mbText(x) { return (x / 1048576).toFixed(x < 10485760 ? 1 : 0); }
+  function storeStatus() {
+    var used = photoBytes(), budget = photoBudget(), pct = Math.round(used / budget * 100);
+    if (storageEst && storageEst.quota) pct = Math.max(pct, Math.round((storageEst.usage || 0) / storageEst.quota * 100));
+    return { used: used, budget: budget, pct: pct, level: (saveFailed || pct >= 100) ? "full" : pct >= 80 ? "warn" : "ok" };
+  }
+  function refreshEstimate() {
+    try { navigator.storage.estimate().then(function (e) { storageEst = e; renderStoreBar(); renderStoreDialog(); }); } catch (e) {}
+  }
+  function photoSaveFailed() { saveFailed = true; toast("⚠ Storage is full — the last photo could not be saved on this device. Archive photos now."); renderStoreBar(); }
+
+  function renderStoreBar() {
+    var bar = $("#storebar"); if (!bar) return;
+    var st = storeStatus();
+    if (st.level === "ok") { bar.className = "storebar hidden"; bar.innerHTML = ""; return; }
+    bar.className = "storebar " + st.level;
+    bar.innerHTML = (st.level === "full" ? "⚠ Photo storage is full" : "⚠ Photo storage is " + Math.min(st.pct, 99) + "% full") +
+      ' <button class="btn sm" type="button" data-store="1">Archive photos</button>';
+  }
+
+  // completed (backloaded) containers only, oldest first; photos of reserved or loaded containers are never archived
+  function archiveSelection(mode) {
+    var done = data.loads.filter(function (l) { return l.status === "Backloaded" && l.bl && photosOfLoad(l._id).length; })
+      .sort(function (a, b) { return (a.bl.date + a.bl.time) < (b.bl.date + b.bl.time) ? -1 : 1; });
+    var used = photoBytes(), target = photoBudget() * 0.5, sel = { loads: [], photos: [], bytes: 0 };
+    for (var i = 0; i < done.length; i++) {
+      if (mode === "half" && used - sel.bytes <= target) break;
+      sel.loads.push(done[i]);
+      photosOfLoad(done[i]._id).forEach(function (p) { sel.photos.push(p); sel.bytes += dataBytes(p.data); });
+    }
+    return sel;
+  }
+
+  function buildStoreDialog() {
+    var d = document.createElement("dialog"); d.id = "dlg-store"; d.className = "wide";
+    d.innerHTML = '<h3 style="font-size:20px;margin:0 0 10px">Photo storage</h3>' +
+      '<div class="meter"><div class="meterfill" id="st-fill"></div></div>' +
+      '<div id="st-line" style="margin:6px 0 2px;font-weight:600"></div><div id="st-browser" class="small muted"></div>' +
+      '<div class="moregrid" style="margin-top:14px">' +
+        '<div class="field"><label>Photo space on this device</label><select id="st-budget">' + BUDGETS.map(function (m) { return '<option value="' + m + '">' + m + " MB</option>"; }).join("") + "</select></div>" +
+        '<div class="field"><label>Archive</label><select id="st-mode"><option value="half">Oldest completed containers, until half full</option><option value="all">All completed containers</option></select></div>' +
+      "</div>" +
+      '<div id="st-plan" style="margin:10px 0"></div>' +
+      '<div class="addrow" style="margin-top:0"><button class="btn" type="button" id="st-archive">Archive now</button><button class="btn sec" type="button" id="st-restore">Restore from archive file…</button>' +
+      '<input type="file" id="st-file" accept=".json" hidden></div>' +
+      '<h4 style="margin:16px 0 6px">Archives made on this device</h4><div id="st-list"></div>' +
+      '<div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-store">Close</button></div>';
+    document.body.appendChild(d);
+    $("#st-budget").onchange = function () { try { localStorage.setItem("containerRecords.photoMB", this.value); } catch (e) {} renderAll(); };
+    $("#st-mode").onchange = renderStoreDialog;
+    $("#st-archive").onclick = archiveNow;
+    $("#st-restore").onclick = function () { $("#st-file").click(); };
+    $("#st-file").addEventListener("change", function () {
+      var f = this.files[0]; this.value = ""; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { var j; try { j = JSON.parse(rd.result); } catch (e) { toast("That is not a photo archive file"); return; } restoreArchive(j); };
+      rd.readAsText(f);
+    });
+  }
+  function openStoreDialog() {
+    $("#st-budget").value = String(budgetChoice());
+    $("#dlg-store").showModal(); renderStoreDialog(); refreshEstimate();
+  }
+  function renderStoreDialog() {
+    var dlg = $("#dlg-store"); if (!dlg || !dlg.open) return;
+    var st = storeStatus(), sel = archiveSelection($("#st-mode").value);
+    $("#st-fill").style.width = Math.min(100, st.pct) + "%"; $("#st-fill").className = "meterfill " + st.level;
+    $("#st-line").textContent = mbText(st.used) + " MB of " + mbText(st.budget) + " MB used · " + photos.length + " photos on this device" + (st.level !== "ok" ? "  ⚠" : "");
+    $("#st-browser").textContent = storageEst && storageEst.quota ? "Browser storage: " + mbText(storageEst.usage || 0) + " MB used of " + (storageEst.quota > 1073741824 ? (storageEst.quota / 1073741824).toFixed(1) + " GB" : mbText(storageEst.quota) + " MB") + " available" : "";
+    var plan;
+    if (sel.photos.length) plan = "Ready to archive: " + sel.photos.length + " photos (" + mbText(sel.bytes) + " MB) from " + sel.loads.length + " completed container(s).";
+    else if ($("#st-mode").value === "half" && photos.length) plan = "Photo storage is already below half full. Choose “All completed containers” to archive anyway.";
+    else plan = "Nothing to archive yet. Photos of containers that are still reserved or loaded are never archived.";
+    $("#st-plan").textContent = plan; $("#st-archive").disabled = !sel.photos.length;
+    $("#st-list").innerHTML = data.archives.length ? data.archives.map(function (a) {
+      return '<div class="attn"><span class="mono small">' + esc(a.name) + "</span><span class=\"small muted\">" + esc((a.savedAt || "").slice(0, 10)) + " · " + a.count + " photos · " + Math.round(a.kb / 1024 * 10) / 10 + " MB</span></div>";
+    }).join("") : '<span class="muted">None yet.</span>';
+  }
+
+  function validCipher(f) { return !!(f && f.salt && f.iv && f.data && f.iterations >= 100000 && f.iterations <= 5000000); }
+  function decryptWithPrompt(file, title) {
+    function ask() {
+      return askPassword(title, false).then(function (pw) {
+        if (!pw) return null;
+        toast("Decrypting…");
+        return decryptPayload(file, pw).catch(function () { toast("Wrong password, or the file is damaged"); return null; });
+      });
+    }
+    if (sessionPw) return decryptPayload(file, sessionPw).catch(ask);
+    return ask();
+  }
+
+  function archiveNow() {
+    var sel = archiveSelection($("#st-mode").value);
+    if (!sel.photos.length) { toast("Nothing to archive yet"); return; }
+    var getPw = sessionPw ? Promise.resolve(sessionPw) : askPassword("Set a password for the photo archive", true);
+    return getPw.then(function (pw) {
+      if (!pw) return;
+      toast("Encrypting " + sel.photos.length + " photos…");
+      var id = uid(), iso = new Date().toISOString(), name = "photos-archive-" + todayStr() + "-" + nowStr().replace(":", "") + ".json";
+      var stubs = sel.photos.map(function (p) { return { id: p.id, container: p.container, loadId: p.loadId, late: !!p.late, date: p.date, time: p.time, kb: photoKB(p), archiveId: id }; });
+      return encryptPayload({ app: "container-records", kind: "photo-archive", archiveId: id, savedAt: iso, photos: sel.photos, index: stubs }, pw).then(function (file) {
+        file.format = "encrypted-photo-archive"; sessionPw = pw;
+        download(JSON.stringify(file), name, "application/json");
+        setTimeout(function () {
+          if (!confirm("The archive file " + name + " (" + sel.photos.length + " photos, " + mbText(sel.bytes) + " MB) was downloaded.\n\nCheck that it is saved in your Downloads folder, then press OK to remove these photos from this device.\n\nPress Cancel to keep them on this device for now.")) { toast("Photos kept on this device. The archive file was still downloaded."); return; }
+          var gone = {}; sel.photos.forEach(function (p) { gone[p.id] = 1; pdbDel(p.id); });
+          photos = photos.filter(function (p) { return !gone[p.id]; });
+          data.photoStubs = data.photoStubs.concat(stubs);
+          data.archives.unshift({ id: id, name: name, savedAt: iso, count: sel.photos.length, kb: Math.round(sel.bytes / 1024) });
+          saveFailed = false; save(); renderAll(); refreshEstimate();
+          toast("Archived " + sel.photos.length + " photos (" + mbText(sel.bytes) + " MB) to " + name);
+        }, 800);
+      });
+    }).catch(function () { toast("Could not create the archive — this browser does not support encryption"); });
+  }
+
+  // puts the archived photos back on this device
+  function restoreArchive(file) {
+    if (!file || file.format !== "encrypted-photo-archive" || !validCipher(file)) { toast("This is not a photo archive file"); return; }
+    return decryptWithPrompt(file, "Enter the password for this photo archive").then(function (pl) {
+      if (!pl) return;
+      var list = pl.photos; if (!Array.isArray(list)) { toast("This archive file is damaged"); return; }
+      var have = {}, back = {}, added = 0;
+      photos.forEach(function (p) { have[p.id] = 1; });
+      list.forEach(function (p) { back[p.id] = 1; if (!have[p.id]) { photos.push(p); pdbPut(p); added++; } });
+      data.photoStubs = data.photoStubs.filter(function (s) { return !back[s.id] && s.archiveId !== pl.archiveId; });
+      data.archives = data.archives.filter(function (a) { return a.id !== pl.archiveId; });
+      save(); renderAll(); refreshEstimate();
+      toast("Restored " + added + " photo(s) to this device");
+    });
+  }
+  // shows the photos of one history record straight from an archive file, without storing them
+  function viewFromArchive(file, loadId) {
+    if (!file || file.format !== "encrypted-photo-archive" || !validCipher(file)) { toast("This is not a photo archive file"); return; }
+    return decryptWithPrompt(file, "Enter the password for this photo archive").then(function (pl) {
+      if (!pl || !Array.isArray(pl.photos)) return;
+      var mine = pl.photos.filter(function (p) { return p.loadId === loadId; });
+      if (!mine.length) { toast("This archive file has no photos for this record"); return; }
+      viewExtra = { loadId: loadId, photos: mine }; renderPhotoDialog();
+      toast(mine.length + " photo(s) shown from the archive (not stored on this device)");
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-store]")) openStoreDialog();
+  });
+  $("#mStore").onclick = function () { closeMenu(); openStoreDialog(); };
+
+  // ---------- page 3: movement history (+ vessel helpers used by the Summary page) ----------
+  var openVessel = null;
+  function vesselById(id) { return data.vessels.filter(function (v) { return v._id === id; })[0]; }
+  function vesselBoxes(id) { return data.containers.filter(function (c) { return c.vessel === id; }); }
+  function boxByNo(no) { return data.containers.filter(function (c) { return c.no === no; })[0]; }
+  function vesselCardsHtml(emptyMsg) {
+    return data.vessels.length ? data.vessels.map(function (v) {
+      var boxes = vesselBoxes(v._id), loaded = boxes.filter(function (c) { return activeLoad(c.no); }).length, waiting = boxes.length - loaded;
+      var rows = boxes.slice(0, 6).map(function (c) {
+        var al = activeLoad(c.no);
+        return '<div class="vrow"><span class="mono"><b>' + esc(c.no) + "</b></span>" +
+          (al ? '<span class="badge b-warn">Loaded</span><span class="small">' + esc(al.date) + " " + esc(al.start) + (al.trailer ? " · Trailer " + esc(al.trailer) : "") + "</span>" + photoBtn(c.no) + photoWarn(c.no) + '<button class="btn sm warn" type="button" data-backbox="' + esc(c.no) + '">Backload</button>'
+              : '<span class="badge b-info">Reserved</span>' + photoBtn(c.no) + '<button class="btn sm" type="button" data-loadbox="' + esc(c.no) + '">Load</button>') + "</div>";
+      }).join("") + (boxes.length > 6 ? '<div class="small muted">+' + (boxes.length - 6) + " more…</div>" : "");
+      return '<div class="vcard" data-vopen="' + v._id + '" tabindex="0" role="button"><div class="vname">' + esc(v.name) + '</div>' + (v.etd ? '<div class="small muted">Departs ' + esc(v.etd) + "</div>" : "") +
+        '<div class="vbadges"><span class="badge b-info">' + waiting + ' reserved</span><span class="badge ' + (loaded ? "b-warn" : "b-neutral") + '">' + loaded + " loaded</span></div>" +
+        (rows ? '<div class="vrows">' + rows + "</div>" : "") + "</div>";
+    }).join("") : '<div class="card" style="grid-column:1/-1"><span class="muted">' + esc(emptyMsg) + "</span></div>";
+  }
+
+  function buildLoading() {
+    $("#sec-loading").innerHTML =
+      '<div class="card"><h2>Movement History</h2>' +
+        '<div class="toolbar"><input type="search" id="q-loading" placeholder="Search history…"></div><div class="tablewrap"><table><thead><tr><th>Container No.</th><th>Status</th><th>Vessel</th><th>Trailer</th><th>Loaded (date &amp; time)</th><th>Backload (date &amp; time)</th><th>Days</th><th>Photos</th><th>By</th><th></th></tr></thead><tbody id="tb-loading"></tbody></table></div></div>';
+    $("#q-loading").addEventListener("input", renderAll);
+  }
+
+  function addLoad(c, date, time, trailer) {
+    var v = c.vessel ? vesselById(c.vessel) : null;
+    var lid = uid();
+    photos.forEach(function (p) { if (p.container === c.no && !p.loadId) { p.loadId = lid; pdbPut(p); } });
+    data.loads.unshift({ _id: lid, status: "Loaded", container: c.no, date: date, start: time, end: "", location: "", items: "", qty: "", weight: "", temp: "", seal: "", loadedBy: userName(), checkedBy: "", remarks: "",
+      vessel: v ? v.name : "", vesselId: v ? v._id : "", trailer: trailer || "", bl: null });
+  }
+
+  function openBackDialog(no) {
+    var l = activeLoad(no); if (!l) { toast(no + " is not loaded"); return; }
+    var f = $("#form-back");
+    f.reset(); f.elements.no.value = no; f.elements.date.value = todayStr(); f.elements.time.value = nowStr();
+    $("#back-sub").textContent = no + (l.vessel ? "  ←  " + l.vessel : "") + " · loaded " + l.date + " " + (l.start || "");
+    $("#dlg-back").showModal();
+  }
+
+  function openVesselDialog(id) {
+    openVessel = id; renderVesselDialog();
+    if (openVessel && !$("#dlg-vmanage").open) $("#dlg-vmanage").showModal();
+  }
+  function renderVesselDialog() {
+    var dlg = $("#dlg-vmanage");
+    if (!openVessel) return;
+    var v = vesselById(openVessel);
+    if (!v) { openVessel = null; if (dlg.open) dlg.close(); return; }
+    var boxes = vesselBoxes(v._id);
+    $("#vm-title").textContent = v.name;
+    var sel = $("#vm-add-sel"), keep = sel.value;
+    var free = data.containers.filter(function (c) { return !c.vessel && !activeLoad(c.no); }).map(function (c) { return c.no; });
+    sel.innerHTML = '<option value="">' + (data.containers.length ? (free.length ? "— select container —" : "— no free containers —") : "— register a container first —") + "</option>" +
+      free.map(function (n) { return "<option>" + esc(n) + "</option>"; }).join("");
+    if (free.indexOf(keep) > -1) sel.value = keep;
+    $("#tb-vessel").innerHTML = boxes.length ? boxes.map(function (c) {
+      var st = statusOf(c.no), isL = st.text === "Loaded";
+      return '<tr><td class="mono"><b>' + esc(c.no) + "</b></td><td>" + esc(c.size) + '</td><td><span class="badge ' + st.cls + '">' + st.text + '</span></td><td class="small">' + esc(st.since) + (st.days != null ? " (" + st.days + "d)" : "") + "</td><td>" +
+        photoBtn(c.no) + " " + photoWarn(c.no) + " " + (isL ? '<button class="btn sm warn" data-backbox="' + esc(c.no) + '">Backload</button>' : '<button class="btn sm" data-loadbox="' + esc(c.no) + '">Load</button>') + "</td><td>" +
+        (isL ? "" : '<button class="del" title="Remove from this vessel" data-vunres="' + esc(c.no) + '">✕</button>') + "</td></tr>";
+    }).join("") : emptyRow(6, 0, "No containers yet — choose one above and tap Reserve.");
+  }
+
+  function histPhotos(l) {
+    var ph = photosOfLoad(l._id);
+    var st = data.photoStubs.filter(function (x) { return x.loadId === l._id; });
+    if (!ph.length && !st.length) return '<span class="badge b-bad">No photos</span>';
+    return '<button class="btn sm sec" type="button" data-hphotos="' + l._id + '">' + (ph.length ? "📷 " + ph.length : "") + (st.length ? (ph.length ? " + " : "") + "📦 " + st.length + " archived" : "") + "</button>" + (ph.concat(st).some(function (p) { return p.late; }) ? ' <span class="badge b-warn">Late</span>' : "");
+  }
+  function renderLoading() {
+    var hq = $("#q-loading").value.toLowerCase(), hist = data.loads.filter(function (l) { return !hq || (l.container + " " + (l.vessel || "") + " " + (l.trailer || "") + " " + l.date + " " + (l.bl ? l.bl.date : "") + " " + l.status).toLowerCase().indexOf(hq) > -1; });
+    $("#tb-loading").innerHTML = hist.length ? hist.map(function (l) {
+      var b = l.bl, loading = l.status === "Loaded";
+      return '<tr><td class="mono"><b>' + esc(l.container) + '</b></td><td><span class="badge ' + (loading ? "b-warn" : "b-ok") + '">' + (loading ? "Loaded" : "Backloaded") + "</span></td><td>" + esc(l.vessel || "") + "</td><td class=\"mono\">" + esc(l.trailer || "") + "</td><td>" + esc(l.date) + " " + esc(l.start) + "</td><td>" +
+        (b ? esc(b.date) + " " + esc(b.time) : '<span class="muted">—</span>') + "</td><td>" + daysBetween(l.date, b ? b.date : todayStr()) + "</td><td>" + histPhotos(l) + "</td><td class=\"small\">" + esc(l.loadedBy) + (b && b.by && b.by !== l.loadedBy ? " / " + esc(b.by) : "") + "</td>" + delBtn("loads", l._id) + "</tr>";
+    }).join("") : emptyRow(10, data.loads.length, "No movement history yet.");
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-close]");
+    if (t) { $("#" + t.dataset.close).close(); return; }
+    t = e.target.closest("[data-loadbox]");
+    if (t) { openLoadDialog(t.dataset.loadbox); return; }
+    t = e.target.closest("[data-backbox]");
+    if (t) { openBackDialog(t.dataset.backbox); return; }
+    t = e.target.closest("[data-photos]");
+    if (t) { openPhotoDialog(t.dataset.photos); return; }
+    t = e.target.closest("[data-hphotos]");
+    if (t) { openPhotoView(t.dataset.hphotos); return; }
+    t = e.target.closest("[data-pbig]");
+    if (t) { $("#img-big").src = t.src; $("#img-cap").textContent = t.parentNode.querySelector("figcaption").textContent.replace("✕", "").trim(); $("#dlg-img").showModal(); return; }
+    t = e.target.closest("[data-pdel]");
+    if (t) { if (confirm("Delete this photo?")) { photos = photos.filter(function (x) { return x.id !== t.dataset.pdel; }); pdbDel(t.dataset.pdel); renderAll(); } return; }
+    t = e.target.closest("[data-vopen]");
+    if (t) { openVesselDialog(t.dataset.vopen); return; }
+    t = e.target.closest("[data-vunres]");
+    if (t) { var c = boxByNo(t.dataset.vunres); if (c && !activeLoad(c.no)) { c.vessel = ""; save(); renderAll(); toast(c.no + " removed from vessel"); } }
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("vcard")) { e.preventDefault(); e.target.click(); }
+  });
+
+  // ---------- page 4: repair ----------
+  function buildRepair() {
+    $("#sec-repair").innerHTML =
+      '<div class="card"><h2>New Repair / Maintenance Request</h2><form id="form-repair">' +
+      fld("container", "Container No.", "text", { req: 1, upper: 1, list: "dl-containers", ph: "ABCD1234567" }) +
+      fld("desc", "What needs fixing?", "text", { req: 1 }) + seg("priority", "Priority", ["Low", "Medium", "High", "Urgent"], "Medium") +
+      more(fld("category", "Category", "select", { options: ["Structural / Dent", "Door / Seal", "Floor", "Roof leak", "Rust / Paint", "Electrical", "Refrigeration / HVAC", "Plumbing", "Cleaning", "Preventive maintenance", "Other"] }) +
+        fld("location", "Location", "text", { list: "dl-places" }) + fld("assignedTo", "Assigned to", "text") + fld("cost", "Estimated cost", "number") + fld("target", "Target completion", "date") +
+        fld("requestedBy", "Requested by (blank = your name)", "text") + fld("date", "Date (blank = today)", "date")) +
+      '<div class="submit"><button class="btn" type="submit">Submit Request</button></div></form></div>' +
+      searchCard("repair", "Search requests…", ["Request No.", "Date", "Container", "Issue", "Priority", "Status", "By", "Details", ""]);
+    var f = $("#form-repair");
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var no = nextReqNo();
+      data.repair.unshift({ _id: uid(), reqNo: no, date: val(f, "date") || todayStr(), container: val(f, "container").toUpperCase(), location: val(f, "location"), requestedBy: val(f, "requestedBy") || userName(),
+        category: val(f, "category"), priority: val(f, "priority") || "Medium", assignedTo: val(f, "assignedTo"), cost: val(f, "cost"), target: val(f, "target"), status: "Open", desc: val(f, "desc") });
+      save(); f.reset(); renderAll(); toast("Request " + no + " submitted");
+    });
+    $("#q-repair").addEventListener("input", renderAll);
+  }
+  function renderRepair() {
+    var q = $("#q-repair").value.toLowerCase(), list = data.repair.filter(function (r) { return match(r, q); });
+    $("#tb-repair").innerHTML = list.length ? list.map(function (r) {
+      var pc = { Low: "b-neutral", Medium: "b-ok", High: "b-warn", Urgent: "b-bad" }[r.priority] || "b-neutral";
+      var det = [r.category, r.location, r.assignedTo && "→ " + r.assignedTo, r.cost && "Est. " + r.cost, r.target && "Due " + r.target].filter(Boolean).join(" · ");
+      return '<tr><td class="mono">' + esc(r.reqNo) + "</td><td>" + esc(r.date) + '</td><td class="mono"><b>' + esc(r.container) + "</b></td><td>" + esc(r.desc) + '</td><td><span class="badge ' + pc + '">' + esc(r.priority) + "</span></td>" +
+        '<td><select class="inl" data-id="' + r._id + '">' + ["Open", "Approved", "In Progress", "Completed", "Rejected"].map(function (o) { return "<option" + (o === r.status ? " selected" : "") + ">" + o + "</option>"; }).join("") +
+        "</select></td><td>" + esc(r.requestedBy) + '</td><td class="small">' + esc(det) + "</td>" + delBtn("repair", r._id) + "</tr>";
+    }).join("") : emptyRow(9, data.repair.length, "No requests yet.");
+  }
+
+  // ---------- shared actions ----------
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-del]");
+    if (t) {
+      var p = t.dataset.del.split(":"), kind = p[0], id = p[1];
+      if (confirm("Delete this record?")) {
+        data[kind] = data[kind].filter(function (r) { return r._id !== id; });
+        if (kind === "loads") data.photoStubs = data.photoStubs.filter(function (x) { return x.loadId !== id; });
+        if (kind === "loads") photos = photos.filter(function (x) { if (x.loadId === id) { pdbDel(x.id); return false; } return true; });
+        save(); renderAll();
+      }
+      return;
+    }
+    t = e.target.closest("[data-delcert]");
+    if (t) { if (confirm("Delete this certificate?")) { data.certs = data.certs.filter(function (c) { return c._id !== t.dataset.delcert; }); save(); renderAll(); } return; }
+    t = e.target.closest("[data-delcont]");
+    if (t) {
+      var c = data.containers.filter(function (x) { return x._id === t.dataset.delcont; })[0]; if (!c) return;
+      if (activeLoad(c.no)) { toast(c.no + " is currently loaded — backload it first"); return; }
+      if (confirm("Delete " + c.no + " and its certificates? (Loading and repair history are kept.)")) {
+        data.containers = data.containers.filter(function (x) { return x._id !== c._id; });
+        data.certs = data.certs.filter(function (x) { return x.container !== c.no; });
+        photos = photos.filter(function (x) { if (x.container === c.no && !x.loadId) { pdbDel(x.id); return false; } return true; });
+        save(); renderAll();
+      }
+    }
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.classList.contains("inl")) {
+      var r = data.repair.filter(function (x) { return x._id === e.target.dataset.id; })[0];
+      if (r) { r.status = e.target.value; save(); renderAll(); }
+    }
+  });
+
+  // ---------- refresh ----------
+  function renderAll() {
+    $("#dl-containers").innerHTML = data.containers.map(function (c) { return '<option value="' + esc(c.no) + '">'; }).join("");
+    var places = {};
+    data.repair.forEach(function (r) { if (r.location) places[r.location] = 1; });
+    $("#dl-places").innerHTML = Object.keys(places).sort().map(function (p) { return '<option value="' + esc(p) + '">'; }).join("");
+    var certNames = {};
+    data.certs.forEach(function (c) { if (c.certType) certNames[c.certType] = 1; });
+    $("#dl-certs").innerHTML = Object.keys(certNames).sort().map(function (p) { return '<option value="' + esc(p) + '">'; }).join("");
+    renderSummary(); renderRegister(); renderLoading(); renderRepair(); renderVesselDialog(); renderPhotoDialog(); renderStoreBar(); renderStoreDialog();
+    $("#cnt-register").textContent = data.containers.length;
+    $("#cnt-loading").textContent = data.loads.length;
+    $("#cnt-loading").title = "History records";
+    $("#cnt-repair").textContent = openRepairs().length;
+    $("#cnt-repair").title = "Open requests";
+  }
+
+  // ---------- tools menu ----------
+  function download(content, name, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([content], { type: type }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function exportCsv(name, head, rows) {
+    var csv = [head].concat(rows).map(function (l) { return l.map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+    download("\ufeff" + csv, name + "-" + todayStr() + ".csv", "text/csv;charset=utf-8");
+  }
+  var EXPORTS = {
+    summary: function () { exportCsv("container-summary", ["Container No.", "Size", "Status", "Since", "Certificate Overall", "Open Repairs"],
+      data.containers.map(function (c) { var s = statusOf(c.no); return [c.no, c.size, s.text, s.since, overallCert(c.no).text, openRepairs(c.no).length]; })); },
+    register: function () {
+      var rows = [];
+      data.containers.forEach(function (c) {
+        var cs = certsOf(c.no), st = statusOf(c.no).text;
+        if (!cs.length) rows.push([c.no, c.size, c.owner, c.use, st, "", "", "", "", ""]);
+        cs.forEach(function (x) { rows.push([c.no, c.size, c.owner, c.use, st, x.certType, x.certNo, x.issued, x.expiry, certStatus(x.expiry).text]); });
+      });
+      exportCsv("containers-certificates", ["Container No.", "Size (L x W x H)", "Owner", "Purpose", "Status", "Certificate Issuer", "Cert No.", "Issued", "Expiry", "Cert Status"], rows);
+    },
+    loading: function () { exportCsv("movement-history", ["Container", "Status", "Vessel", "Trailer", "Loading Date", "Loading Time", "Backload Date", "Backload Time", "Days", "Photos", "Loading By", "Backload By"],
+      data.loads.map(function (l) { var b = l.bl || {}; return [l.container, l.status === "Loaded" ? "Loaded" : "Backloaded", l.vessel, l.trailer, l.date, l.start, b.date, b.time, daysBetween(l.date, b.date || todayStr()), photosOfLoad(l._id).length, l.loadedBy, b.by]; })); },
+    repair: function () { exportCsv("repair-requests", ["Request No.", "Date", "Container", "Issue", "Priority", "Status", "Category", "Location", "Requested By", "Assigned To", "Est. Cost", "Target"],
+      data.repair.map(function (r) { return [r.reqNo, r.date, r.container, r.desc, r.priority, r.status, r.category, r.location, r.requestedBy, r.assignedTo, r.cost, r.target]; })); }
+  };
+  function closeMenu() { $(".menu").removeAttribute("open"); }
+  $("#mExport").onclick = function () { EXPORTS[cur](); closeMenu(); };
+  $("#mPrint").onclick = function () { closeMenu(); window.print(); };
+  // ---------- encrypted data.json (AES-256-GCM, key from password via PBKDF2) ----------
+  var sessionPw = "";
+  function b64enc(buf) { var u = new Uint8Array(buf), s = "", i; for (i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  function b64dec(str) { var s = atob(str), u = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function deriveKey(pw, salt, iter, usage) {
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, usage);
+    });
+  }
+  function gzipBytes(u8, mode) {
+    var S = mode === "compress" ? window.CompressionStream : window.DecompressionStream;
+    if (!S) return Promise.resolve(null);
+    return new Response(new Blob([u8]).stream().pipeThrough(new S("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function encryptPayload(payload, pw) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), ITER = 600000, gz = false;
+    var raw = new TextEncoder().encode(JSON.stringify(payload));
+    return gzipBytes(raw, "compress").then(function (z) {
+      if (z) { raw = z; gz = true; }
+      return deriveKey(pw, salt, ITER, ["encrypt"]);
+    }).then(function (key) { return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, raw); })
+      .then(function (ct) {
+        return { app: "container-records", format: "encrypted-data", version: 1, cipher: "AES-256-GCM", kdf: "PBKDF2-SHA256", iterations: ITER, gzip: gz, salt: b64enc(salt), iv: b64enc(iv), data: b64enc(ct) };
+      });
+  }
+  function decryptPayload(file, pw) {
+    return deriveKey(pw, b64dec(file.salt), file.iterations, ["decrypt"]).then(function (key) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64dec(file.iv) }, key, b64dec(file.data));
+    }).then(function (buf) {
+      var u = new Uint8Array(buf);
+      return file.gzip ? gzipBytes(u, "decompress").then(function (z) { if (!z) throw new Error("nogzip"); return z; }) : u;
+    }).then(function (u) { return JSON.parse(new TextDecoder().decode(u)); });
+  }
+
+  function buildPwDialog() {
+    var d = document.createElement("dialog"); d.id = "dlg-pw";
+    d.innerHTML = '<form id="form-pw" autocomplete="off"><h3 id="pw-title"></h3>' +
+      fld("pw", "Password", "password", { req: 1 }) +
+      '<div id="pw-confirm-field" class="field wide hidden"><label>Confirm password</label><input type="password" name="pw2" autocomplete="off"></div>' +
+      '<div id="pw-err" class="pwerr"></div>' +
+      '<div class="submit"><button class="btn" type="submit">OK</button><button class="btn sec" type="button" data-close="dlg-pw">Cancel</button></div></form>';
+    document.body.appendChild(d);
+  }
+  function askPassword(title, needConfirm) {
+    return new Promise(function (resolve) {
+      var dlg = $("#dlg-pw"), f = $("#form-pw"), done = false;
+      f.reset(); $("#pw-title").textContent = title; $("#pw-err").textContent = "";
+      $("#pw-confirm-field").classList.toggle("hidden", !needConfirm);
+      f.elements.pw2.required = !!needConfirm;
+      function finish(v) { if (done) return; done = true; f.removeEventListener("submit", onSub); dlg.removeEventListener("close", onClose); if (dlg.open) dlg.close(); resolve(v); }
+      function onSub(e) {
+        e.preventDefault();
+        var a = f.elements.pw.value;
+        if (needConfirm) {
+          if (a.length < 8) { $("#pw-err").textContent = "Use at least 8 characters. A long passphrase is best."; return; }
+          if (a !== f.elements.pw2.value) { $("#pw-err").textContent = "The two passwords do not match."; return; }
+        }
+        finish(a);
+      }
+      function onClose() { finish(null); }
+      f.addEventListener("submit", onSub); dlg.addEventListener("close", onClose); dlg.showModal();
+      f.elements.pw.focus();
+    });
+  }
+
+  function hasLocalData() { return !!(data.containers.length || data.loads.length || data.repair.length || data.vessels.length || data.certs.length || photos.length); }
+  function saveDataFile(forceAsk) {
+    var getPw = (!forceAsk && sessionPw) ? Promise.resolve(sessionPw) : askPassword("Set a password for data.json", true);
+    return getPw.then(function (pw) {
+      if (!pw) return;
+      toast("Encrypting…");
+      return encryptPayload({ app: "container-records", savedAt: new Date().toISOString(), data: data, photos: photos }, pw).then(function (file) {
+        sessionPw = pw;
+        download(JSON.stringify(file), "data.json", "application/json");
+        toast("data.json saved (encrypted)");
+      });
+    }).catch(function () { toast("Could not save — this browser does not support encryption"); });
+  }
+  function applyPayload(p, replacePhotos) {
+    var d = p && p.data ? p.data : p;
+    if (!d || !Array.isArray(d.containers) || !Array.isArray(d.loads)) throw new Error("bad");
+    var ph = p && p.photos ? p.photos : d._photos; delete d._photos;
+    data = d; ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs"].forEach(function (k) { if (!Array.isArray(data[k])) data[k] = []; });
+    if (Array.isArray(ph)) pdbReplace(ph); else if (replacePhotos) pdbReplace([]);
+    save(); renderAll();
+  }
+  // returns "loaded" | "cancel" | "failed"
+  function openDataFile(file, title) {
+    if (file && file.format === "encrypted-data") {
+      if (!file.salt || !file.iv || !file.data || !(file.iterations >= 100000 && file.iterations <= 5000000)) { toast("This data.json is damaged"); return Promise.resolve("failed"); }
+      return askPassword(title || "Enter the password for data.json", false).then(function (pw) {
+        if (!pw) return "cancel";
+        toast("Decrypting…");
+        return decryptPayload(file, pw).then(function (payload) {
+          if (hasLocalData() && !confirm("Replace all records and photos on this device with the contents of data.json?")) return "cancel";
+          applyPayload(payload, true); sessionPw = pw; toast("data.json loaded"); return "loaded";
+        }, function () { toast("Wrong password, or the file is damaged"); return "failed"; });
+      });
+    }
+    if (file && Array.isArray(file.containers) && Array.isArray(file.loads)) {   // older unencrypted backup
+      if (hasLocalData() && !confirm("Replace all records on this device with this backup?")) return Promise.resolve("cancel");
+      applyPayload(file, false); toast("Backup loaded"); return Promise.resolve("loaded");
+    }
+    toast("This is not a Container Records data file"); return Promise.resolve("failed");
+  }
+  function fetchSiteData(manual) {
+    if (location.protocol.indexOf("http") !== 0) { if (manual) toast("Open the app from its website address to load data.json from the website"); return; }
+    fetch("data.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (file) {
+      if (!file || file.format !== "encrypted-data") throw 0;
+      return openDataFile(file, "data.json found on the website — enter its password").then(function (r) {
+        if (!manual && r === "cancel") { try { sessionStorage.setItem("containerRecords.skipSite", "1"); } catch (e) {} }
+      });
+    }).catch(function () { if (manual) toast("No data.json found on the website, or you are offline"); });
+  }
+  function startupSiteCheck() {
+    try { if (sessionStorage.getItem("containerRecords.skipSite")) return; } catch (e) {}
+    if (!hasLocalData()) fetchSiteData(false);
+  }
+
+  $("#mSave").onclick = function () { closeMenu(); saveDataFile(false); };
+  $("#mPw").onclick = function () { closeMenu(); saveDataFile(true); };
+  $("#mOpen").onclick = function () { closeMenu(); $("#restoreFile").click(); };
+  $("#restoreFile").onchange = function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () { var j; try { j = JSON.parse(rd.result); } catch (err) { toast("That file is not a valid data.json"); return; } openDataFile(j); };
+    rd.readAsText(file); e.target.value = "";
+  };
+  // ---------- GitHub sync: pushes / pulls the encrypted data.json through the GitHub API ----------
+  var GH_KEY = "containerRecords.gh";
+  function ghDefaults() {
+    var c = { repo: "", branch: "main", path: "data.json", token: "", sha: "" };
+    try {
+      if (/\.github\.io$/i.test(location.hostname)) {
+        var user = location.hostname.split(".")[0], seg = location.pathname.split("/")[1];
+        c.repo = user + "/" + (seg && seg.indexOf(".") < 0 ? seg : user + ".github.io");
+      }
+    } catch (e) {}
+    return c;
+  }
+  function ghLoad() {
+    var c = ghDefaults(), s = {};
+    try { s = JSON.parse(localStorage.getItem(GH_KEY)) || {}; } catch (e) {}
+    Object.keys(s).forEach(function (k) { if (s[k] != null && s[k] !== "") c[k] = s[k]; });
+    return c;
+  }
+  function ghStore(c) { try { localStorage.setItem(GH_KEY, JSON.stringify(c)); } catch (e) {} }
+  function ghHeaders(c, raw) {
+    var h = { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    if (c.token) h.Authorization = "Bearer " + c.token;
+    return h;
+  }
+  function ghUrl(c, path) { return "https://api.github.com/repos/" + c.repo + "/contents/" + (path ? encodeURIComponent(path) : ""); }
+  function ghMsg(status) {
+    if (status === 401) return "GitHub rejected the token — check it in GitHub sync settings";
+    if (status === 403) return "GitHub refused access (token permission, or too many requests)";
+    if (status === 404) return "Repository or branch not found, or the token cannot reach it";
+    if (status === 409 || status === 422) return "data.json changed on GitHub meanwhile — pull, then push again";
+    return "GitHub error " + status;
+  }
+  function ghCatch(e) {
+    if (e && e.status) toast(ghMsg(e.status));
+    else if (e instanceof TypeError) toast("Could not reach GitHub — check the internet connection");
+    else toast("Could not finish: " + ((e && e.message) || "unknown error"));
+  }
+  // looks up the current data.json in the repository root (works for any file size)
+  function ghRemote(c) {
+    return fetch(ghUrl(c, "") + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c), cache: "no-store" }).then(function (r) {
+      if (!r.ok) return Promise.reject({ status: r.status });
+      return r.json();
+    }).then(function (list) {
+      var f = Array.isArray(list) ? list.filter(function (x) { return x.name === c.path && x.type === "file"; })[0] : null;
+      return { sha: f ? f.sha : "", missing: !f };
+    });
+  }
+
+  function ghPush() {
+    var c = ghLoad();
+    if (!c.repo || !c.token) { toast("Enter the repository and a GitHub token first"); openGhDialog(); return; }
+    var getPw = sessionPw ? Promise.resolve(sessionPw) : askPassword("Set a password for data.json", true);
+    return getPw.then(function (pw) {
+      if (!pw) return;
+      toast("Checking GitHub…");
+      return ghRemote(c).then(function (rm) {
+        if (rm.sha && rm.sha !== c.sha && !confirm("GitHub already has a data.json that this device has not loaded yet (it may come from another device).\n\nOverwrite it with the data on this device?")) return;
+        toast("Encrypting…");
+        return encryptPayload({ app: "container-records", savedAt: new Date().toISOString(), data: data, photos: photos }, pw).then(function (file) {
+          sessionPw = pw;
+          toast("Uploading to GitHub…");
+          var body = { message: "Update " + c.path + " " + todayStr() + " " + nowStr(), content: b64enc(new TextEncoder().encode(JSON.stringify(file))), branch: c.branch };
+          if (rm.sha) body.sha = rm.sha;
+          return fetch(ghUrl(c, c.path), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, ghHeaders(c)), body: JSON.stringify(body) }).then(function (r) {
+            if (!r.ok) return Promise.reject({ status: r.status });
+            return r.json();
+          }).then(function (j) {
+            c.sha = j && j.content ? j.content.sha : ""; ghStore(c);
+            toast("Pushed to GitHub at " + nowStr());
+          });
+        });
+      });
+    }).catch(ghCatch);
+  }
+  function ghPull() {
+    var c = ghLoad();
+    if (!c.repo) { toast("Enter the repository first"); openGhDialog(); return; }
+    toast("Checking GitHub…");
+    return ghRemote(c).then(function (rm) {
+      if (rm.missing) { toast("There is no " + c.path + " on GitHub yet — push first"); return; }
+      return fetch(ghUrl(c, c.path) + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c, true), cache: "no-store" }).then(function (r) {
+        if (!r.ok) return Promise.reject({ status: r.status });
+        return r.text();
+      }).then(function (text) {
+        var file; try { file = JSON.parse(text); } catch (e) { toast("The file on GitHub is not a valid data.json"); return; }
+        return openDataFile(file, "Enter the password for the data.json on GitHub").then(function (res) { if (res === "loaded") { c.sha = rm.sha; ghStore(c); } });
+      });
+    }).catch(ghCatch);
+  }
+
+  function buildGhDialog() {
+    var d = document.createElement("dialog"); d.id = "dlg-gh";
+    d.innerHTML = '<form id="form-gh" autocomplete="off"><h3>GitHub sync</h3>' +
+      fld("repo", "Repository (owner/name)", "text", { req: 1, ph: "your-name/container-records" }) + fld("branch", "Branch", "text", { req: 1 }) + fld("path", "File name", "text", { req: 1 }) +
+      fld("token", "GitHub token (Contents: read & write)", "password", {}) +
+      '<div id="gh-err" class="pwerr"></div>' +
+      '<div class="submit"><button class="btn" type="submit">Save &amp; test</button><button class="btn sec" type="button" id="gh-off">Disconnect</button><button class="btn sec" type="button" data-close="dlg-gh">Cancel</button></div></form>';
+    document.body.appendChild(d);
+    $("#form-gh").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var f = this, old = ghLoad(), c = { repo: val(f, "repo"), branch: val(f, "branch") || "main", path: val(f, "path") || "data.json", token: val(f, "token") || old.token, sha: "" };
+      var err = $("#gh-err"); err.textContent = "";
+      if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) { err.textContent = "Write the repository as owner/name, for example your-name/container-records."; return; }
+      if (c.path.indexOf("/") > -1) { err.textContent = "The file must be in the top folder of the repository (no / in the name)."; return; }
+      if (c.repo === old.repo && c.branch === old.branch && c.path === old.path) c.sha = old.sha;
+      err.textContent = "Testing…";
+      ghRemote(c).then(function () { ghStore(c); $("#dlg-gh").close(); toast("Connected to " + c.repo); }).catch(function (x) { err.textContent = x && x.status ? ghMsg(x.status) : "Could not reach GitHub — check the internet connection"; });
+    });
+    $("#gh-off").onclick = function () { var c = ghLoad(); c.token = ""; c.sha = ""; ghStore(c); $("#dlg-gh").close(); toast("GitHub token removed from this device"); };
+  }
+  function openGhDialog() {
+    var c = ghLoad(), f = $("#form-gh");
+    f.elements.repo.value = c.repo; f.elements.branch.value = c.branch; f.elements.path.value = c.path; f.elements.token.value = "";
+    f.elements.token.placeholder = c.token ? "Saved on this device — leave blank to keep" : "Paste your token";
+    $("#gh-err").textContent = "";
+    $("#dlg-gh").showModal();
+  }
+
+  $("#mGhPush").onclick = function () { closeMenu(); ghPush(); };
+  $("#mGhPull").onclick = function () { closeMenu(); ghPull(); };
+  $("#mGhSet").onclick = function () { closeMenu(); openGhDialog(); };
+
+  document.addEventListener("click", function (e) { if (!e.target.closest(".menu")) closeMenu(); });
+
+  // ---------- init ----------
+  try { $("#userName").value = localStorage.getItem(USER_KEY) || ""; } catch (e) {}
+  $("#userName").addEventListener("input", function () { try { localStorage.setItem(USER_KEY, this.value); } catch (e) {} });
+  buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog();
+  renderAll();
+  pdbOpen(function () {
+    if (!pdb) { toast("This browser cannot store photos — they will be lost when the page is closed"); startupSiteCheck(); return; }
+    pdbAll(function (list) { photos = list; renderAll(); refreshEstimate(); startupSiteCheck(); });
+  });
+  var first = "summary";
+  try { first = sessionStorage.getItem("containerRecords.tab") || first; } catch (e) {}
+  activate(TABS.some(function (t) { return t[0] === first; }) ? first : "summary");
+})();
+</script>
+<script>
+// Install support: works offline once opened, and asks the browser to keep stored data (photos, records).
+if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+</script>
+</body>
+</html>
