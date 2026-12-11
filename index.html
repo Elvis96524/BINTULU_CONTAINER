@@ -1025,7 +1025,7 @@
       });
     }).catch(function (e) { if (manual) ghCatch(e); });
   }
-  function schedulePublish() { clearTimeout(feedTimer); feedTimer = setTimeout(function () { publishFeed(false); }, 8000); }
+  function schedulePublish() { clearTimeout(feedTimer); feedTimer = setTimeout(function () { publishFeed(false); }, 3000); }
 
   function buildContainerEdit() {
     var d = document.createElement("dialog"); d.id = "dlg-cedit"; d.className = "wide";

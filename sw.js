@@ -1,6 +1,6 @@
 // Service worker: lets the app open offline after the first visit.
 // To publish an update, change CACHE_VERSION (for example to "v2") when you upload the new files.
-var CACHE_VERSION = "v11";
+var CACHE_VERSION = "v12";
 var CACHE = "container-records-" + CACHE_VERSION;
 var FILES = [
   "./",
