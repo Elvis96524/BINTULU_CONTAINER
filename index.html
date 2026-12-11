@@ -124,6 +124,12 @@
   .addrow .field { min-width:240px; }
   .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1d2733; color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:9; max-width:90%; text-align:center; }
   .toast.show { opacity:1; }
+  .chkg { margin:16px 0 2px; font-weight:700; color:var(--brand); }
+  .chk { display:flex; justify-content:space-between; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .chk .lbl { flex:1 1 260px; font-weight:500; }
+  .chk .seg span { padding:5px 13px; font-size:13px; }
+  .chk .seg input[value="fail"]:checked + span { background:var(--bad); border-color:var(--bad); }
+  .chk .seg input[value="na"]:checked + span { background:#6b7785; border-color:#6b7785; }
   .storebar { margin:0; padding:10px 16px; font-weight:600; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
   .storebar.warn { background:#fdf1d3; color:#7a5600; border-bottom:1px solid #efd58a; }
   .storebar.full { background:#fbe0e0; color:#9b1c1c; border-bottom:1px solid #eaa; }
@@ -133,6 +139,9 @@
   .thumb.stub .stubbox { height:110px; display:flex; align-items:center; justify-content:center; font-size:38px; background:#f1f4f7; }
   .moregrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
   @media print {
+    body.printing-report > *:not(#dlg-report) { display:none !important; }
+    body.printing-report #dlg-report { display:block !important; position:static !important; width:auto !important; max-width:none !important; max-height:none !important; overflow:visible !important; box-shadow:none !important; padding:0 !important; margin:0 !important; }
+    body.printing-report .repact { display:none !important; }
     .storebar { display:none !important; }
     header, nav, form, .toolbar, .del, .btn, .hint, .datetime, td select { display:none !important; }
     section { display:block !important; page-break-after:always; }
@@ -159,6 +168,8 @@
         <button id="mGhPush" class="sep">Push to GitHub</button>
         <button id="mGhPull">Pull from GitHub</button>
         <button id="mGhSet">GitHub sync settings…</button>
+        <button id="mFeed">Publish container list now</button>
+        <button id="mFeedPw">Container list password…</button>
       </div>
     </details>
     <input type="file" id="restoreFile" accept=".json" hidden>
@@ -193,6 +204,8 @@
   function daysBetween(a, b) { return Math.max(0, Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000)); }
   function toast(msg) { var t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove("show"); }, 2600); }
   function val(form, n) { var el = form.elements[n]; return el && el.value ? el.value.trim() : ""; }
+  // optional temperature: "" when blank, null (with a message) when not a number
+  function tempVal(f) { var t = val(f, "temp").replace(",", "."); if (t && !/^-?\d+(\.\d+)?$/.test(t)) { toast("Temperature must be a number, for example -18 or 4.5"); return null; } return t; }
   function userName() { return $("#userName").value.trim(); }
 
   function fld(name, label, type, o) {
@@ -228,10 +241,10 @@
     var d = {};
     try { d = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
     if (typeof d !== "object" || Array.isArray(d)) d = {};
-    ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs"].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs", "checks"].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
     return d;
   }
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { toast("Could not save to browser storage"); } }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { toast("Could not save to browser storage"); } if (typeof schedulePublish === "function") schedulePublish(); }
 
   // ---------- domain logic ----------
   function certStatus(expiry) {
@@ -307,18 +320,18 @@
 
     var d2 = document.createElement("dialog"); d2.id = "dlg-load";
     d2.innerHTML = '<form id="form-load" autocomplete="off"><h3>Change status to Loaded</h3><p class="hint" id="load-sub" style="grid-column:1/-1;margin:0"></p><input type="hidden" name="no">' +
-      fld("date", "Loading Date", "date", { req: 1 }) + fld("time", "Loading Time", "time", { req: 1 }) + fld("trailer", "Trailer Number", "text", { upper: 1, ph: "e.g. WXY 1234" }) +
+      fld("date", "Loading Date", "date", { req: 1 }) + fld("time", "Loading Time", "time", { req: 1 }) + fld("trailer", "Trailer Number", "text", { upper: 1, ph: "e.g. WXY 1234" }) + fld("temp", "Container Temperature °C (if applicable)", "text", { ph: "e.g. -18" }) +
       '<div class="submit"><button class="btn warn" type="submit">Confirm Loaded</button><button class="btn sec" type="button" data-close="dlg-load">Cancel</button></div></form>';
     document.body.appendChild(d2);
 
     var d3 = document.createElement("dialog"); d3.id = "dlg-back";
     d3.innerHTML = '<form id="form-back" autocomplete="off"><h3>Change status to Backloaded</h3><p class="hint" id="back-sub" style="grid-column:1/-1;margin:0"></p><input type="hidden" name="no">' +
-      fld("date", "Backload Date", "date", { req: 1 }) + fld("time", "Backload Time", "time", { req: 1 }) +
+      fld("date", "Backload Date", "date", { req: 1 }) + fld("time", "Backload Time", "time", { req: 1 }) + fld("temp", "Container Temperature °C (if applicable)", "text", { ph: "e.g. -18" }) +
       '<div class="submit"><button class="btn warn" type="submit">Confirm Backloaded</button><button class="btn sec" type="button" data-close="dlg-back">Cancel</button></div></form>';
     document.body.appendChild(d3);
 
     var d4 = document.createElement("dialog"); d4.id = "dlg-vmanage"; d4.className = "wide";
-    d4.innerHTML = '<div class="vhead"><h3 id="vm-title" style="font-size:20px"></h3><button class="del" type="button" id="vm-del">Delete vessel</button></div>' +
+    d4.innerHTML = '<div class="vhead"><h3 id="vm-title" style="font-size:20px"></h3><div><button class="btn sm" type="button" id="vm-report">Loading report</button> <button class="del" type="button" id="vm-del">Delete vessel</button></div></div>' +
       '<div class="addrow"><div class="field"><label>Reserve another container for this vessel</label><select id="vm-add-sel"></select></div><button class="btn sm" type="button" id="vm-add">Reserve</button></div>' +
       '<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Container No.</th><th>Size (L x W x H)</th><th>Status</th><th>Since</th><th>Action</th><th></th></tr></thead><tbody id="tb-vessel"></tbody></table></div>' +
       '<div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-vmanage">Close</button></div>';
@@ -329,9 +342,9 @@
       e.preventDefault();
       var f = this, no = val(f, "no"), l = activeLoad(no), c = boxByNo(no);
       if (!l || !c) { toast(no + " is not loaded"); $("#dlg-back").close(); return; }
-      var date = val(f, "date"), time = val(f, "time");
+      var date = val(f, "date"), time = val(f, "time"), temp = tempVal(f); if (temp === null) return;
       if ((date + " " + time) < (l.date + " " + (l.start || "00:00"))) { toast("Backload date/time is earlier than the loaded date/time"); return; }
-      l.bl = { date: date, time: time, source: "", reason: "", items: "", qty: "", weight: "", inspection: "", storedAt: "", by: userName(), checkedBy: "", condition: "", remarks: "" };
+      l.bl = { date: date, time: time, source: "", reason: "", items: "", qty: "", weight: "", inspection: "", storedAt: "", by: userName(), checkedBy: "", condition: "", remarks: "", temp: temp };
       l.status = "Backloaded"; c.vessel = "";
       save(); $("#dlg-back").close(); renderAll(); toast(no + " → Backloaded (" + date + " " + time + ")");
     });
@@ -372,10 +385,14 @@
       e.preventDefault();
       var f = this, no = val(f, "no"), c = boxByNo(no); if (!c) return;
       if (activeLoad(no)) { toast(no + " is already loaded"); return; }
+      var ckr = checkResult(checkOf(no));
+      if (ckr === "none" && !confirm("⚠ " + no + " has no QA/QC and pre-loading checklist yet.\n\nLoad anyway?")) return;
+      if (ckr === "incomplete" && !confirm("⚠ The checklist for " + no + " is not complete.\n\nLoad anyway?")) return;
+      if (ckr === "fail" && !confirm("⚠ The checklist for " + no + " has FAILED items.\n\nLoad anyway?")) return;
       if (!cyclePhotos(no).length && !confirm("⚠ " + no + " has no photos yet.\n\nLoad anyway? You can still upload photos after loading, but they will be marked as LATE.")) return;
       if (overallCert(no).lvl === 3 && !confirm(no + " has an expired certificate. Load anyway?")) return;
-      var date = val(f, "date"), time = val(f, "time"), trailer = val(f, "trailer").toUpperCase();
-      addLoad(c, date, time, trailer); save(); $("#dlg-load").close(); renderAll();
+      var date = val(f, "date"), time = val(f, "time"), trailer = val(f, "trailer").toUpperCase(), temp = tempVal(f); if (temp === null) return;
+      addLoad(c, date, time, trailer); data.loads[0].temp = temp; save(); $("#dlg-load").close(); renderAll();
       toast(no + " → Loaded (" + date + " " + time + (trailer ? ", trailer " + trailer : "") + ")");
     });
   }
@@ -412,7 +429,8 @@
       fld("no", "Container No.", "text", { req: 1, upper: 1, list: "dl-containers", ph: "ABCD1234567" }) + fld("size", "Size (L x W x H)", "text", { ph: "e.g. 6.06 x 2.44 x 2.59 m" }) +
       fld("certType", "Certificate Issuer", "text", { list: "dl-certs", ph: "Type the issuer name" }) + fld("expiry", "Certificate Expiry Date", "date") +
       more(fld("owner", "Owner", "text") + fld("use", "Purpose / Use", "text") + fld("certNo", "Certificate No.", "text") +
-        fld("issued", "Certificate Issue Date", "date") + fld("remarks", "Remarks", "textarea", { wide: 1 })) +
+        fld("issued", "Certificate Issue Date", "date") + fld("type", "Type", "select", { options: TYPE_OPTS }) + fld("tare", "Container Weight (KG)", "text") + fld("gross", "Gross Weight (KG)", "text") +
+        fld("own", "Rental / Purchase", "select", { options: OWN_OPTS, blank: "Purchase" }) + fld("onHire", "On-hire Date", "date") + fld("offHire", "Off-hire Date", "date") + fld("remarks", "Remarks", "textarea", { wide: 1 })) +
       '<div class="submit"><button class="btn" type="submit">Save</button></div></form></div>' +
       searchCard("register", "Search containers or certificates…", ["Container No.", "Size (L x W x H)", "Status", "Certificates", "Overall", ""]);
     var f = $("#form-register");
@@ -423,10 +441,11 @@
       if (iss && exp && exp < iss) { toast("Expiry date is before issue date"); return; }
       var c = data.containers.filter(function (x) { return x.no === no; })[0], isNew = !c;
       if (!c) {
-        c = { _id: uid(), no: no, size: "", owner: "", use: "", remarks: "", regDate: todayStr() };
+        c = { _id: uid(), no: no, size: "", owner: "", use: "", remarks: "", type: "", tare: "", gross: "", own: "", onHire: "", offHire: "", regDate: todayStr() };
         data.containers.unshift(c);
       } else if (!type) { toast(no + " is already registered — fill in a certificate issuer and expiry to add a certificate"); return; }
-      ["size", "owner", "use", "remarks"].forEach(function (k) { if (!c[k] && val(f, k)) c[k] = val(f, k); });
+      ["size", "owner", "use", "remarks", "type", "tare", "gross", "onHire", "offHire"].forEach(function (k) { if (!c[k] && val(f, k)) c[k] = val(f, k); });
+      if (!c.own) c.own = val(f, "own") === "Rental" ? "RENTAL" : "PURCHASE";
       if (type) data.certs.push({ _id: uid(), container: no, certType: type, certNo: val(f, "certNo"), issuer: val(f, "issuer"), issued: iss, expiry: exp, remarks: "" });
       save(); f.reset(); renderAll();
       toast(isNew ? "Registered " + no + (type ? " with certificate" : "") : "Certificate added to " + no);
@@ -444,8 +463,8 @@
         return '<div class="certline"><b>' + esc(x.certType) + "</b>" + (x.certNo ? ' <span class="mono muted small">' + esc(x.certNo) + "</span>" : "") +
           ' <span class="muted small">exp ' + esc(x.expiry) + '</span> <span class="badge ' + cs.cls + '">' + esc(cs.text) + '</span> <button class="del" title="Delete certificate" data-delcert="' + x._id + '">✕</button></div>';
       }).join("") : '<span class="muted">None</span>';
-      return '<tr><td class="mono"><b>' + esc(c.no) + "</b></td><td>" + esc(c.size) + '</td><td><span class="badge ' + st.cls + '">' + st.text + "</span></td><td>" + ch +
-        '</td><td><span class="badge ' + ov.cls + '">' + esc(ov.text) + '</span></td><td><button class="del" title="Delete container" data-delcont="' + c._id + '">✕</button></td></tr>';
+      return '<tr><td class="mono"><b>' + esc(c.no) + "</b></td><td>" + esc(c.size) + (c.type ? '<div class="small muted">' + esc(c.type) + (ownKey(c) === "RENTAL" ? " · Rental" : "") + "</div>" : "") + '</td><td><span class="badge ' + st.cls + '">' + st.text + "</span></td><td>" + ch +
+        '</td><td><span class="badge ' + ov.cls + '">' + esc(ov.text) + '</span></td><td><button class="del" title="Edit details" data-editcont="' + c._id + '">✎</button> <button class="del" title="Delete container" data-delcont="' + c._id + '">✕</button></td></tr>';
     }).join("") : emptyRow(6, data.containers.length, "No containers registered yet.");
   }
 
@@ -757,6 +776,289 @@
   });
   $("#mStore").onclick = function () { closeMenu(); openStoreDialog(); };
 
+  // ---------- loading report (vessel): information + temperature + photos, print / PDF / download ----------
+  var REPORT_CSS = ".rep{--ink:#14202b;--mut:#64707d;--line:#e3e8ee;--brand:#0f5e7a;--brand2:#12849e;--soft:#f4f7fa;font-family:'Inter','Segoe UI',system-ui,-apple-system,Arial,sans-serif;color:var(--ink);font-size:13px;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    ".rep *{box-sizing:border-box}" +
+    ".rep .hero{position:relative;overflow:hidden;border-radius:16px;padding:26px 28px;color:#fff;background:linear-gradient(120deg,#0b3f54 0%,#0f5e7a 55%,#12849e 100%)}" +
+    ".rep .hero:after{content:'';position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}" +
+    ".rep .hero:before{content:'';position:absolute;right:70px;bottom:-90px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.06)}" +
+    ".rep .kicker{font-size:11px;letter-spacing:.22em;font-weight:700;opacity:.8}.rep h1{font-size:30px;line-height:1.15;margin:6px 0 10px;font-weight:800;letter-spacing:-.01em;color:#fff;position:relative}" +
+    ".rep .meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;opacity:.92;position:relative}.rep .meta span b{font-weight:600;opacity:.75;margin-right:5px;font-weight:600}" +
+    ".rep .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0 0}" +
+    ".rep .fact{background:var(--soft);border-radius:12px;padding:12px 14px;border-top:3px solid var(--brand2)}.rep .fact b{display:block;font-size:22px;line-height:1.1;font-weight:800;color:var(--brand)}.rep .fact b.sm{font-size:14px;padding-top:6px}.rep .fact span{display:block;margin-top:3px;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}" +
+    ".rep .warnbox{margin:14px 0 0;background:#fff8e6;border:1px solid #f3dfa2;border-left:4px solid #e0a100;border-radius:10px;padding:10px 14px;color:#6b4d00}.rep .warnbox b{font-size:12px;text-transform:uppercase;letter-spacing:.06em}.rep .warnbox ul{margin:6px 0 0 18px;padding:0}.rep .warnbox li{margin:2px 0}" +
+    ".rep h2{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;margin:26px 0 10px;color:var(--ink);letter-spacing:.01em}.rep h2:before{content:'';width:5px;height:18px;border-radius:3px;background:linear-gradient(var(--brand2),var(--brand))}" +
+    ".rep table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}" +
+    ".rep th{background:var(--soft);color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;text-align:left;padding:9px 10px;font-weight:700}.rep td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:middle}.rep tbody tr:nth-child(even) td{background:#fafcfd}" +
+    ".rep .mono{font-family:ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:.02em}.rep td .mono{font-weight:700;color:var(--brand)}" +
+    ".rep .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}.rep .p-ok{background:#fdecc8;color:#7a5200}.rep .p-done{background:#e0f3e8;color:#14683a}.rep .p-temp{background:#e1f0fb;color:#0b4f82}.rep .p-late{background:#fde2e2;color:#9b1c1c}" +
+    ".rep .cont{margin-top:16px;break-inside:avoid-page}.rep .chead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 0 8px}.rep .chead .no{font-size:14px;font-weight:800}.rep .chead .num{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;font-weight:700}.rep .chead .info{color:var(--mut);font-size:12px}" +
+    ".rep .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.rep figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;break-inside:avoid}.rep figure img{display:block;width:100%;height:175px;object-fit:contain;background:var(--soft)}" +
+    ".rep figcaption{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 10px;font-size:11px;color:var(--mut)}" +
+    ".rep .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:40px}.rep .sign div{border-top:1.5px solid var(--ink);padding-top:5px;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.08em}" +
+    ".rep .foot{margin-top:22px;padding-top:10px;border-top:1px solid var(--line);color:var(--mut);font-size:11px;display:flex;justify-content:space-between}.rep .muted{color:var(--mut)}" +
+    ".rep .cgh{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);font-weight:700;margin:8px 0 4px}.rep .chkgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}.rep .ci{display:flex;gap:8px;align-items:flex-start;font-size:12px;break-inside:avoid}" +
+    ".rep .ic{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;background:#aab4be}.rep .ic.pass{background:#1e8a4c}.rep .ic.fail{background:#c0392b}.rep .ic.na{background:#6b7785}.rep .remark{margin-top:8px;padding:8px 12px;background:var(--soft);border-radius:8px;font-size:12px}" +
+    "@media (max-width:640px){.rep .chkgrid{grid-template-columns:1fr}.rep .pgrid{grid-template-columns:repeat(2,1fr)}.rep .hero{padding:20px}.rep h1{font-size:24px}}@media print{.rep .pgrid{grid-template-columns:repeat(3,1fr)}}";
+  function checkPill(r) { return r === "pass" ? '<span class="pill p-done">Pass</span>' : r === "fail" ? '<span class="pill p-late">Fail</span>' : r === "incomplete" ? '<span class="pill p-ok">Incomplete</span>' : '<span class="muted">—</span>'; }
+  function checklistHtml(loads) {
+    return "<h2>QA/QC &amp; pre-loading checklists</h2>" + loads.map(function (l, i) {
+      var ck = checkOfLoad(l._id), r = checkResult(ck);
+      if (!ck) return '<div class="cont"><div class="chead"><span class="num">' + (i + 1) + '</span><span class="no mono">' + esc(l.container) + '</span><span class="pill p-late">No checklist</span></div></div>';
+      return '<div class="cont"><div class="chead"><span class="num">' + (i + 1) + '</span><span class="no mono">' + esc(l.container) + "</span>" + checkPill(r) + '<span class="info">' + esc(ck.date) + " " + esc(ck.time) + (ck.by ? " · Checked by " + esc(ck.by) : "") + (ck.seal ? " · Seal " + esc(ck.seal) : "") + "</span></div>" +
+        CHECK_GROUPS.map(function (g) {
+          return '<div class="cgh">' + esc(g.g) + '</div><div class="chkgrid">' + g.items.map(function (it) {
+            var v = ck.items[it[0]]; return '<div class="ci"><span class="ic ' + (v || "blank") + '">' + (v === "pass" ? "✔" : v === "fail" ? "✗" : v === "na" ? "–" : "?") + "</span><span>" + esc(it[1]) + "</span></div>";
+          }).join("") + "</div>";
+        }).join("") + (ck.remarks ? '<div class="remark"><b>Remarks:</b> ' + esc(ck.remarks) + "</div>" : "") + "</div>";
+    }).join("");
+  }
+  function tempPill(t) { return t === "" || t == null ? '<span class="muted">—</span>' : '<span class="pill p-temp">' + esc(t) + " °C</span>"; }
+  function reportHtml(v) {
+    var loads = data.loads.filter(function (l) { return l.vesselId === v._id; }).sort(function (a, b) { return (a.date + a.start) < (b.date + b.start) ? -1 : 1; });
+    var waiting = vesselBoxes(v._id).filter(function (c) { return !activeLoad(c.no); });
+    var nPh = 0, nLate = 0, nArc = 0, nTemp = 0, issues = [];
+    loads.forEach(function (l) {
+      var ph = photosOfLoad(l._id), st = data.photoStubs.filter(function (x) { return x.loadId === l._id; }), late = ph.concat(st).filter(function (p) { return p.late; }).length;
+      nPh += ph.length; nArc += st.length; nLate += late; if (l.temp) nTemp++;
+      if (!ph.length && !st.length) issues.push(l.container + ": no photos recorded");
+      if (late) issues.push(l.container + ": " + late + " photo(s) taken after loading (late)");
+      if (!l.trailer) issues.push(l.container + ": no trailer number");
+      var cr = checkResult(checkOfLoad(l._id));
+      if (cr === "none") issues.push(l.container + ": no QA/QC and pre-loading checklist"); else if (cr === "fail") issues.push(l.container + ": QA/QC checklist has FAILED items"); else if (cr === "incomplete") issues.push(l.container + ": QA/QC checklist not complete");
+    });
+    waiting.forEach(function (c) { issues.push(c.no + ": reserved but not loaded yet"); });
+    var first = loads.length ? loads[0].date + " " + loads[0].start : "—", last = loads.length ? loads[loads.length - 1].date + " " + loads[loads.length - 1].start : "—";
+    var h = '<div class="rep"><div class="hero"><div class="kicker">LOADING REPORT</div><h1>' + esc(v.name) + '</h1><div class="meta">' + (v.etd ? "<span><b>Departs</b>" + esc(v.etd) + "</span>" : "") +
+      "<span><b>Generated</b>" + esc(todayStr()) + " " + esc(nowStr()) + "</span>" + (userName() ? "<span><b>Prepared by</b>" + esc(userName()) + "</span>" : "") + "</div></div>" +
+      '<div class="facts"><div class="fact"><b>' + loads.length + "</b><span>Containers loaded</span></div>" + (waiting.length ? '<div class="fact"><b>' + waiting.length + "</b><span>Not loaded yet</span></div>" : "") +
+      '<div class="fact"><b>' + (nPh + nArc) + "</b><span>Photos" + (nArc ? " (" + nArc + " archived)" : "") + "</span></div>" + (nTemp ? '<div class="fact"><b>' + nTemp + "</b><span>Temperature readings</span></div>" : "") +
+      '<div class="fact"><b class="sm">' + esc(first) + "</b><span>First loaded</span></div>" + '<div class="fact"><b class="sm">' + esc(last) + "</b><span>Last loaded</span></div></div>";
+    if (issues.length) h += '<div class="warnbox"><b>⚠ Points to note</b><ul>' + issues.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    h += "<h2>Loading details</h2>";
+    if (!loads.length) h += '<p class="muted">No container has been loaded onto this vessel yet.</p>';
+    else {
+      h += "<table><thead><tr><th>#</th><th>Container No.</th><th>Size (L x W x H)</th><th>Trailer</th><th>Loaded</th><th>Temp</th><th>QA/QC</th><th>Photos</th><th>Loaded by</th><th>Status</th></tr></thead><tbody>" + loads.map(function (l, i) {
+        var c = boxByNo(l.container), n = photosOfLoad(l._id).length + data.photoStubs.filter(function (x) { return x.loadId === l._id; }).length;
+        return "<tr><td>" + (i + 1) + '</td><td class="mono">' + esc(l.container) + "</td><td>" + esc(c ? c.size : "") + '</td><td class="mono" style="font-weight:600;color:inherit">' + esc(l.trailer || "—") + "</td><td>" + esc(l.date) + " " + esc(l.start) + "</td><td>" + tempPill(l.temp) + "</td><td>" + checkPill(checkResult(checkOfLoad(l._id))) + "</td><td>" + n + "</td><td>" + esc(l.loadedBy || "") + "</td><td>" +
+          (l.bl ? '<span class="pill p-done">Backloaded</span><div class="muted" style="font-size:11px;margin-top:2px">' + esc(l.bl.date) + " " + esc(l.bl.time) + (l.bl.temp ? " · " + esc(l.bl.temp) + " °C" : "") + "</div>" : '<span class="pill p-ok">Loaded</span>') + "</td></tr>";
+      }).join("") + "</tbody></table>";
+      h += checklistHtml(loads);
+      h += "<h2>Photos</h2>" + loads.map(function (l, i) {
+        var ph = photosOfLoad(l._id).slice().sort(byTime), st = data.photoStubs.filter(function (x) { return x.loadId === l._id; });
+        return '<div class="cont"><div class="chead"><span class="num">' + (i + 1) + '</span><span class="no mono">' + esc(l.container) + '</span><span class="info">' + esc(l.trailer ? "Trailer " + l.trailer + " · " : "") + "Loaded " + esc(l.date) + " " + esc(l.start) + "</span>" + (l.temp ? tempPill(l.temp) : "") + "</div>" +
+          (ph.length ? '<div class="pgrid">' + ph.map(function (p) { return '<figure><img src="' + esc(p.data) + '" alt="Container photo"><figcaption><span>' + esc(p.date) + " " + esc(p.time) + "</span>" + (p.late ? '<span class="pill p-late">LATE</span>' : "") + "</figcaption></figure>"; }).join("") + "</div>" : (st.length ? "" : '<p class="muted">No photos recorded.</p>')) +
+          (st.length ? '<p class="muted">' + st.length + " photo(s) are in an archive file and are not shown here. Restore the archive in Tools → Photo storage &amp; archive to include them.</p>" : "") + "</div>";
+      }).join("");
+    }
+    return h + '<div class="sign"><div>Prepared by</div><div>Checked by</div><div>Date</div></div><div class="foot"><span>Container Records</span><span>' + esc(v.name) + " · " + esc(todayStr()) + "</span></div></div>";
+  }
+  function buildReportDialog() {
+    var sty = document.createElement("style"); sty.textContent = REPORT_CSS + "dialog.report{width:min(960px,96vw);max-height:92vh}"; document.head.appendChild(sty);
+    var d = document.createElement("dialog"); d.id = "dlg-report"; d.className = "wide report";
+    d.innerHTML = '<div id="rep-body"></div><div class="addrow repact" style="margin-top:16px"><button class="btn" type="button" id="rep-print">Print / Save as PDF</button><button class="btn sec" type="button" id="rep-dl">Download report (HTML)</button><button class="btn sec" type="button" data-close="dlg-report">Close</button></div>';
+    document.body.appendChild(d);
+    var rv = null;
+    function open() { var v = vesselById(openVessel); if (!v) return; rv = v._id; $("#rep-body").innerHTML = reportHtml(v); $("#dlg-report").showModal(); }
+    $("#vm-report").onclick = open;
+    $("#rep-print").onclick = function () {
+      document.body.classList.add("printing-report");
+      var done = function () { document.body.classList.remove("printing-report"); window.removeEventListener("afterprint", done); };
+      window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500);
+    };
+    $("#rep-dl").onclick = function () {
+      var v = vesselById(rv); if (!v) return;
+      var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading Report - ' + esc(v.name) + "</title><style>body{margin:0;padding:24px;max-width:960px;margin:auto}" + REPORT_CSS + "@media print{body{padding:0}}</style></head><body>" + reportHtml(v) + "</body></html>";
+      download(html, "loading-report-" + v.name.replace(/[^\w-]+/g, "_") + "-" + todayStr() + ".html", "text/html");
+      toast("Report downloaded");
+    };
+  }
+
+  // ---------- QA/QC and pre-loading checklist (one per container, before loading) ----------
+  var CHECK_GROUPS = [
+    { g: "QA/QC — container condition", items: [
+      ["c1", "Exterior and structure sound — no holes, dents or damage"],
+      ["c2", "Doors open, close and seal properly"],
+      ["c3", "Floor, walls and ceiling clean — no dirt, odour or pests"],
+      ["c4", "Interior dry — no leaks or moisture"],
+      ["c5", "Food-contact surfaces and equipment clean"],
+      ["c6", "Equipment working — power, lights, fridge / freezer, if fitted"]] },
+    { g: "Pre-loading", items: [
+      ["c7", "Certificate valid and container number matches the records"],
+      ["c8", "Contents match the loading / packing list"],
+      ["c9", "Items secured and braced — nothing can shift"],
+      ["c10", "Temperature set and checked (if applicable)"],
+      ["c11", "Container locked and seal applied"],
+      ["c12", "Safety signs in place and photos taken"]] }
+  ];
+  var CHECK_FLAT = []; CHECK_GROUPS.forEach(function (g) { g.items.forEach(function (i) { CHECK_FLAT.push(i); }); });
+  var checkCtx = null;
+  function checkOf(no) { var al = activeLoad(no); return data.checks.filter(function (c) { return c.container === no && (!c.loadId || (al && c.loadId === al._id)); })[0]; }
+  function checkOfLoad(id) { return data.checks.filter(function (c) { return c.loadId === id; })[0]; }
+  function checkResult(ch) {
+    if (!ch) return "none";
+    var fail = 0, blank = 0; CHECK_FLAT.forEach(function (i) { var v = ch.items[i[0]]; if (v === "fail") fail++; else if (!v) blank++; });
+    return fail ? "fail" : blank ? "incomplete" : "pass";
+  }
+  var CHECK_TXT = { pass: ["✔ Passed", "b-ok"], fail: ["✗ Failed", "b-bad"], incomplete: ["Incomplete", "b-warn"], none: ["", ""] };
+  function checkBtn(no) {
+    var r = checkResult(checkOf(no)), t = CHECK_TXT[r];
+    return '<button class="btn sm sec" type="button" data-check="' + esc(no) + '" title="QA/QC and pre-loading checklist">📋 Checklist</button>' + (r === "none" ? "" : ' <span class="badge ' + t[1] + '">' + t[0] + "</span>");
+  }
+  function histCheck(l) {
+    var ch = checkOfLoad(l._id); if (!ch) return '<span class="badge b-bad">No checklist</span>';
+    var t = CHECK_TXT[checkResult(ch)];
+    return '<button class="btn sm sec" type="button" data-hcheck="' + l._id + '">📋 View</button> <span class="badge ' + t[1] + '">' + t[0] + "</span>";
+  }
+  function buildCheckDialog() {
+    var d = document.createElement("dialog"); d.id = "dlg-check"; d.className = "wide";
+    var rows = CHECK_GROUPS.map(function (g) {
+      return '<div class="chkg">' + esc(g.g) + "</div>" + g.items.map(function (i) {
+        return '<div class="chk"><div class="lbl">' + esc(i[1]) + '</div><div class="seg">' + [["pass", "Pass"], ["fail", "Fail"], ["na", "N/A"]].map(function (o) {
+          return '<label><input type="radio" name="' + i[0] + '" value="' + o[0] + '"><span>' + o[1] + "</span></label>";
+        }).join("") + "</div></div>";
+      }).join("");
+    }).join("");
+    d.innerHTML = '<form id="form-check" autocomplete="off"><h3 id="ck-title"></h3><p class="hint" id="ck-sub" style="grid-column:1/-1;margin:0"></p><div style="grid-column:1/-1">' + rows + "</div>" +
+      fld("seal", "Seal Number", "text", { upper: 1 }) + fld("by", "Checked by", "text", {}) + fld("date", "Date", "date", { req: 1 }) + fld("time", "Time", "time", { req: 1 }) +
+      fld("remarks", "Remarks", "textarea", { wide: 1 }) +
+      '<div class="submit" id="ck-btns"><button class="btn" type="submit" id="ck-save">Save checklist</button><button class="btn sec" type="button" id="ck-allpass">Set all Pass</button><button class="btn sec" type="button" id="ck-cancel" data-close="dlg-check">Cancel</button></div></form>';
+    document.body.appendChild(d);
+    $("#ck-allpass").onclick = function () { CHECK_FLAT.forEach(function (i) { var r = $("#form-check").querySelector('input[name="' + i[0] + '"][value="pass"]'); if (r) r.checked = true; }); };
+    $("#form-check").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!checkCtx || checkCtx.view) { $("#dlg-check").close(); return; }
+      var f = this, no = checkCtx.no, al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null;
+      var items = {}; CHECK_FLAT.forEach(function (i) { var r = f.querySelector('input[name="' + i[0] + '"]:checked'); if (r) items[i[0]] = r.value; });
+      var ch = checkOf(no);
+      if (!ch) { ch = { _id: uid(), container: no, loadId: al ? al._id : "" }; data.checks.unshift(ch); }
+      ch.vessel = v ? v.name : (al ? al.vessel : ""); ch.items = items; ch.seal = val(f, "seal").toUpperCase(); ch.by = val(f, "by"); ch.date = val(f, "date"); ch.time = val(f, "time"); ch.remarks = val(f, "remarks");
+      if (al && ch.seal) al.seal = ch.seal;
+      save(); $("#dlg-check").close(); renderAll();
+      var r = checkResult(ch);
+      toast(no + " checklist: " + (r === "pass" ? "all passed" : r === "fail" ? "⚠ has FAILED items — do not load until fixed" : "saved, some items are not answered yet"));
+    });
+  }
+  function fillCheck(ch, no, sub, view) {
+    var f = $("#form-check"); f.reset();
+    CHECK_FLAT.forEach(function (i) { var v = ch && ch.items[i[0]]; if (v) { var r = f.querySelector('input[name="' + i[0] + '"][value="' + v + '"]'); if (r) r.checked = true; } });
+    f.elements.seal.value = ch ? ch.seal || "" : ""; f.elements.by.value = ch ? ch.by || "" : userName();
+    f.elements.date.value = ch ? ch.date : todayStr(); f.elements.time.value = ch ? ch.time : nowStr(); f.elements.remarks.value = ch ? ch.remarks || "" : "";
+    $("#ck-title").textContent = "QA/QC & Pre-loading Checklist — " + no; $("#ck-sub").textContent = sub;
+    Array.prototype.forEach.call(f.elements, function (el) { el.disabled = !!view; });
+    $("#ck-save").style.display = $("#ck-allpass").style.display = view ? "none" : ""; $("#ck-cancel").disabled = false; $("#ck-cancel").textContent = view ? "Close" : "Cancel";
+
+    $("#dlg-check").showModal();
+  }
+  function openCheckDialog(no) {
+    var c = boxByNo(no); if (!c) return;
+    var v = c.vessel ? vesselById(c.vessel) : null, al = activeLoad(no);
+    checkCtx = { no: no, view: false };
+    var cc = certSummaryFor(no);
+    fillCheck(checkOf(no), no, (v ? v.name + " · " : "") + (al ? "Loaded " + al.date + " " + (al.start || "") : "Before loading") + (cc ? " · " + cc : ""), false);
+  }
+  function openCheckView(loadId) {
+    var l = data.loads.filter(function (x) { return x._id === loadId; })[0], ch = checkOfLoad(loadId); if (!l || !ch) return;
+    checkCtx = { no: l.container, view: true };
+    fillCheck(ch, l.container, (l.vessel ? l.vessel + " · " : "") + "Loaded " + l.date + " " + (l.start || ""), true);
+  }
+  function certSummaryFor(no) { var o = overallCert(no); return o && o.text ? "Certificate: " + o.text : ""; }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-check]"); if (t) { e.stopImmediatePropagation(); openCheckDialog(t.dataset.check); return; }
+    t = e.target.closest("[data-hcheck]"); if (t) { e.stopImmediatePropagation(); openCheckView(t.dataset.hcheck); }
+  });
+
+  // ---------- master container list: edit details here, publish containers.json for other apps ----------
+  var FEED_NAME = "containers.json", FEED_HASH = "containerRecords.feedHash", feedTimer = null;
+  var OWN_OPTS = ["Purchase", "Rental"], TYPE_OPTS = ["DRY", "CHILLER", "FREEZER"];
+  function ownKey(c) { return String(c.own || "").toUpperCase() === "RENTAL" ? "RENTAL" : "PURCHASE"; }
+  function parseSize(txt) {
+    var n = String(txt || "").replace(/,/g, ".").match(/\d+(?:\.\d+)?/g) || [];
+    var unit = /ft|feet|'/i.test(txt || "") ? "ft" : "m";
+    return n.length >= 3 ? { l: n[0], w: n[1], h: n[2], unit: unit } : { l: "", w: "", h: "", unit: unit };
+  }
+  function containerFeed() {
+    return data.containers.slice().sort(function (a, b) { return a.no < b.no ? -1 : 1; }).map(function (c) {
+      var p = parseSize(c.size), certs = latestCerts(c.no), rent = ownKey(c) === "RENTAL";
+      var exp = certs.map(function (x) { return x.expiry; }).filter(Boolean).sort()[0] || "";
+      return { serial: c.no, type: (c.type || "").toUpperCase(), unit: p.unit, l: p.l, w: p.w, h: p.h, size: c.size || "", tare: c.tare || "", gross: c.gross || "",
+        own: ownKey(c), onHire: rent ? c.onHire || "" : "", offHire: rent ? c.offHire || "" : "", expiry: exp,
+        certificates: certs.map(function (x) { return { issuer: x.certType, no: x.certNo || "", expiry: x.expiry }; }) };
+    });
+  }
+  function hashStr(s) { var h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); }
+  function lastFeedHash() { try { return localStorage.getItem(FEED_HASH) || ""; } catch (e) { return ""; } }
+  var FEED_PW = "containerRecords.feedPw", warnedPw = false;
+  function feedPw() { try { return localStorage.getItem(FEED_PW) || ""; } catch (e) { return ""; } }
+  function setFeedPw(pw) { try { localStorage.setItem(FEED_PW, pw); localStorage.removeItem(FEED_HASH); } catch (e) {} }
+  function askFeedPw(change) {
+    return askPassword(change ? "New password for the container list" : "Set a password for the container list", true).then(function (pw) {
+      if (!pw) return "";
+      setFeedPw(pw); return pw;
+    });
+  }
+  function publishFeed(manual) {
+    var c = ghLoad();
+    if (!c.repo || !c.token) { if (manual) { toast("Set up GitHub sync first"); openGhDialog(); } return Promise.resolve(); }
+    var pw0 = feedPw();
+    if (!pw0 && !manual) { if (!warnedPw) { warnedPw = true; toast("Set a container list password (Tools → Container list password…) to share the list"); } return Promise.resolve(); }
+    return (pw0 ? Promise.resolve(pw0) : askFeedPw(false)).then(function (pw) {
+      if (!pw) return;
+      var list = containerFeed(), h = hashStr(JSON.stringify(list) + "|" + pw);
+      if (!manual && h === lastFeedHash()) return;
+      var iso = new Date().toISOString();
+      return encryptPayload({ app: "container-records", kind: "container-list", updated: iso, containers: list }, pw).then(function (file) {
+        file.format = "encrypted-container-list";
+        var text = JSON.stringify(file);
+        function attempt(retry) {
+          return ghRemote(Object.assign({}, c, { path: FEED_NAME })).then(function (rm) {
+            var body = { message: "Update " + FEED_NAME + " " + todayStr() + " " + nowStr(), branch: c.branch, content: b64enc(new TextEncoder().encode(text)) };
+            if (rm.sha) body.sha = rm.sha;
+            return fetch(ghUrl(c, FEED_NAME), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, ghHeaders(c)), body: JSON.stringify(body) });
+          }).then(function (r) {
+            if (!r.ok) { if ((r.status === 409 || r.status === 422) && retry) return attempt(false); return Promise.reject({ status: r.status }); }
+            try { localStorage.setItem(FEED_HASH, h); } catch (e) {}
+            if (manual) toast("Container list published, encrypted (" + list.length + " containers)");
+          });
+        }
+        return attempt(true);
+      });
+    }).catch(function (e) { if (manual) ghCatch(e); });
+  }
+  function schedulePublish() { clearTimeout(feedTimer); feedTimer = setTimeout(function () { publishFeed(false); }, 8000); }
+
+  function buildContainerEdit() {
+    var d = document.createElement("dialog"); d.id = "dlg-cedit"; d.className = "wide";
+    d.innerHTML = '<form id="form-cedit" autocomplete="off"><h3 id="ce-title"></h3>' +
+      fld("size", "Size (L x W x H)", "text", { ph: "e.g. 6.06 x 2.44 x 2.59 m" }) + fld("type", "Type", "select", { options: TYPE_OPTS }) +
+      fld("tare", "Container Weight (KG)", "text") + fld("gross", "Gross Weight (KG)", "text") +
+      fld("own", "Rental / Purchase", "select", { options: OWN_OPTS, blank: "Purchase" }) + fld("onHire", "On-hire Date", "date") + fld("offHire", "Off-hire Date", "date") +
+      fld("owner", "Owner", "text") + fld("use", "Purpose / Use", "text") + fld("remarks", "Remarks", "textarea", { wide: 1 }) +
+      '<div class="submit"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-close="dlg-cedit">Cancel</button></div></form>';
+    document.body.appendChild(d);
+    var cur = null;
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-editcont]"); if (!t) return;
+      e.stopImmediatePropagation();
+      var c = data.containers.filter(function (x) { return x._id === t.dataset.editcont; })[0]; if (!c) return;
+      cur = c; var f = $("#form-cedit"); f.reset();
+      ["size", "type", "tare", "gross", "onHire", "offHire", "owner", "use", "remarks"].forEach(function (k) { f.elements[k].value = c[k] || ""; });
+      f.elements.own.value = ownKey(c) === "RENTAL" ? "Rental" : "";
+      $("#ce-title").textContent = "Container " + c.no; $("#dlg-cedit").showModal();
+    });
+    $("#form-cedit").addEventListener("submit", function (e) {
+      e.preventDefault(); if (!cur) return; var f = this;
+      var on = val(f, "onHire"), off = val(f, "offHire");
+      if (on && off && off < on) { toast("Off-hire date is before on-hire date"); return; }
+      ["size", "type", "tare", "gross", "onHire", "offHire", "owner", "use", "remarks"].forEach(function (k) { cur[k] = val(f, k); });
+      cur.own = val(f, "own") === "Rental" ? "RENTAL" : "PURCHASE";
+      if (cur.own !== "RENTAL") { cur.onHire = ""; cur.offHire = ""; }
+      save(); $("#dlg-cedit").close(); renderAll(); toast("Saved " + cur.no);
+    });
+  }
+  $("#mFeed").onclick = function () { closeMenu(); publishFeed(true); };
+  $("#mFeedPw").onclick = function () { closeMenu(); askFeedPw(!!feedPw()).then(function (pw) { if (pw) { toast("Password saved. Enter the same password in the Vessel Order Tracker."); publishFeed(true); } }); };
+
   // ---------- page 3: movement history (+ vessel helpers used by the Summary page) ----------
   var openVessel = null;
   function vesselById(id) { return data.vessels.filter(function (v) { return v._id === id; })[0]; }
@@ -768,8 +1070,8 @@
       var rows = boxes.slice(0, 6).map(function (c) {
         var al = activeLoad(c.no);
         return '<div class="vrow"><span class="mono"><b>' + esc(c.no) + "</b></span>" +
-          (al ? '<span class="badge b-warn">Loaded</span><span class="small">' + esc(al.date) + " " + esc(al.start) + (al.trailer ? " · Trailer " + esc(al.trailer) : "") + "</span>" + photoBtn(c.no) + photoWarn(c.no) + '<button class="btn sm warn" type="button" data-backbox="' + esc(c.no) + '">Backload</button>'
-              : '<span class="badge b-info">Reserved</span>' + photoBtn(c.no) + '<button class="btn sm" type="button" data-loadbox="' + esc(c.no) + '">Load</button>') + "</div>";
+          (al ? '<span class="badge b-warn">Loaded</span><span class="small">' + esc(al.date) + " " + esc(al.start) + (al.trailer ? " · Trailer " + esc(al.trailer) : "") + (al.temp ? " · " + esc(al.temp) + " °C" : "") + "</span>" + photoBtn(c.no) + photoWarn(c.no) + checkBtn(c.no) + '<button class="btn sm warn" type="button" data-backbox="' + esc(c.no) + '">Backload</button>'
+              : '<span class="badge b-info">Reserved</span>' + photoBtn(c.no) + checkBtn(c.no) + '<button class="btn sm" type="button" data-loadbox="' + esc(c.no) + '">Load</button>') + "</div>";
       }).join("") + (boxes.length > 6 ? '<div class="small muted">+' + (boxes.length - 6) + " more…</div>" : "");
       return '<div class="vcard" data-vopen="' + v._id + '" tabindex="0" role="button"><div class="vname">' + esc(v.name) + '</div>' + (v.etd ? '<div class="small muted">Departs ' + esc(v.etd) + "</div>" : "") +
         '<div class="vbadges"><span class="badge b-info">' + waiting + ' reserved</span><span class="badge ' + (loaded ? "b-warn" : "b-neutral") + '">' + loaded + " loaded</span></div>" +
@@ -780,7 +1082,7 @@
   function buildLoading() {
     $("#sec-loading").innerHTML =
       '<div class="card"><h2>Movement History</h2>' +
-        '<div class="toolbar"><input type="search" id="q-loading" placeholder="Search history…"></div><div class="tablewrap"><table><thead><tr><th>Container No.</th><th>Status</th><th>Vessel</th><th>Trailer</th><th>Loaded (date &amp; time)</th><th>Backload (date &amp; time)</th><th>Days</th><th>Photos</th><th>By</th><th></th></tr></thead><tbody id="tb-loading"></tbody></table></div></div>';
+        '<div class="toolbar"><input type="search" id="q-loading" placeholder="Search history…"></div><div class="tablewrap"><table><thead><tr><th>Container No.</th><th>Status</th><th>Vessel</th><th>Trailer</th><th>Loaded (date &amp; time)</th><th>Backload (date &amp; time)</th><th>Days</th><th>Photos</th><th>Checklist</th><th>By</th><th></th></tr></thead><tbody id="tb-loading"></tbody></table></div></div>';
     $("#q-loading").addEventListener("input", renderAll);
   }
 
@@ -788,8 +1090,10 @@
     var v = c.vessel ? vesselById(c.vessel) : null;
     var lid = uid();
     photos.forEach(function (p) { if (p.container === c.no && !p.loadId) { p.loadId = lid; pdbPut(p); } });
+    var ck = data.checks.filter(function (x) { return x.container === c.no && !x.loadId; })[0]; if (ck) ck.loadId = lid;
     data.loads.unshift({ _id: lid, status: "Loaded", container: c.no, date: date, start: time, end: "", location: "", items: "", qty: "", weight: "", temp: "", seal: "", loadedBy: userName(), checkedBy: "", remarks: "",
       vessel: v ? v.name : "", vesselId: v ? v._id : "", trailer: trailer || "", bl: null });
+    if (ck && ck.seal) data.loads[0].seal = ck.seal;
   }
 
   function openBackDialog(no) {
@@ -819,7 +1123,7 @@
     $("#tb-vessel").innerHTML = boxes.length ? boxes.map(function (c) {
       var st = statusOf(c.no), isL = st.text === "Loaded";
       return '<tr><td class="mono"><b>' + esc(c.no) + "</b></td><td>" + esc(c.size) + '</td><td><span class="badge ' + st.cls + '">' + st.text + '</span></td><td class="small">' + esc(st.since) + (st.days != null ? " (" + st.days + "d)" : "") + "</td><td>" +
-        photoBtn(c.no) + " " + photoWarn(c.no) + " " + (isL ? '<button class="btn sm warn" data-backbox="' + esc(c.no) + '">Backload</button>' : '<button class="btn sm" data-loadbox="' + esc(c.no) + '">Load</button>') + "</td><td>" +
+        photoBtn(c.no) + " " + photoWarn(c.no) + " " + checkBtn(c.no) + " " + (isL ? '<button class="btn sm warn" data-backbox="' + esc(c.no) + '">Backload</button>' : '<button class="btn sm" data-loadbox="' + esc(c.no) + '">Load</button>') + "</td><td>" +
         (isL ? "" : '<button class="del" title="Remove from this vessel" data-vunres="' + esc(c.no) + '">✕</button>') + "</td></tr>";
     }).join("") : emptyRow(6, 0, "No containers yet — choose one above and tap Reserve.");
   }
@@ -835,8 +1139,8 @@
     $("#tb-loading").innerHTML = hist.length ? hist.map(function (l) {
       var b = l.bl, loading = l.status === "Loaded";
       return '<tr><td class="mono"><b>' + esc(l.container) + '</b></td><td><span class="badge ' + (loading ? "b-warn" : "b-ok") + '">' + (loading ? "Loaded" : "Backloaded") + "</span></td><td>" + esc(l.vessel || "") + "</td><td class=\"mono\">" + esc(l.trailer || "") + "</td><td>" + esc(l.date) + " " + esc(l.start) + "</td><td>" +
-        (b ? esc(b.date) + " " + esc(b.time) : '<span class="muted">—</span>') + "</td><td>" + daysBetween(l.date, b ? b.date : todayStr()) + "</td><td>" + histPhotos(l) + "</td><td class=\"small\">" + esc(l.loadedBy) + (b && b.by && b.by !== l.loadedBy ? " / " + esc(b.by) : "") + "</td>" + delBtn("loads", l._id) + "</tr>";
-    }).join("") : emptyRow(10, data.loads.length, "No movement history yet.");
+        (b ? esc(b.date) + " " + esc(b.time) : '<span class="muted">—</span>') + "</td><td>" + daysBetween(l.date, b ? b.date : todayStr()) + "</td><td>" + histPhotos(l) + "</td><td>" + histCheck(l) + "</td><td class=\"small\">" + esc(l.loadedBy) + (b && b.by && b.by !== l.loadedBy ? " / " + esc(b.by) : "") + "</td>" + delBtn("loads", l._id) + "</tr>";
+    }).join("") : emptyRow(11, data.loads.length, "No movement history yet.");
   }
 
   document.addEventListener("click", function (e) {
@@ -902,6 +1206,7 @@
       var p = t.dataset.del.split(":"), kind = p[0], id = p[1];
       if (confirm("Delete this record?")) {
         data[kind] = data[kind].filter(function (r) { return r._id !== id; });
+        if (kind === "loads") data.checks = data.checks.filter(function (x) { return x.loadId !== id; });
         if (kind === "loads") data.photoStubs = data.photoStubs.filter(function (x) { return x.loadId !== id; });
         if (kind === "loads") photos = photos.filter(function (x) { if (x.loadId === id) { pdbDel(x.id); return false; } return true; });
         save(); renderAll();
@@ -917,6 +1222,7 @@
       if (confirm("Delete " + c.no + " and its certificates? (Loading and repair history are kept.)")) {
         data.containers = data.containers.filter(function (x) { return x._id !== c._id; });
         data.certs = data.certs.filter(function (x) { return x.container !== c.no; });
+        data.checks = data.checks.filter(function (x) { return !(x.container === c.no && !x.loadId); });
         photos = photos.filter(function (x) { if (x.container === c.no && !x.loadId) { pdbDel(x.id); return false; } return true; });
         save(); renderAll();
       }
@@ -1059,7 +1365,7 @@
     var d = p && p.data ? p.data : p;
     if (!d || !Array.isArray(d.containers) || !Array.isArray(d.loads)) throw new Error("bad");
     var ph = p && p.photos ? p.photos : d._photos; delete d._photos;
-    data = d; ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs"].forEach(function (k) { if (!Array.isArray(data[k])) data[k] = []; });
+    data = d; ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs", "checks"].forEach(function (k) { if (!Array.isArray(data[k])) data[k] = []; });
     if (Array.isArray(ph)) pdbReplace(ph); else if (replacePhotos) pdbReplace([]);
     save(); renderAll();
   }
@@ -1232,7 +1538,7 @@
   // ---------- init ----------
   try { $("#userName").value = localStorage.getItem(USER_KEY) || ""; } catch (e) {}
   $("#userName").addEventListener("input", function () { try { localStorage.setItem(USER_KEY, this.value); } catch (e) {} });
-  buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog();
+  buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog(); buildReportDialog(); buildCheckDialog(); buildContainerEdit();
   renderAll();
   pdbOpen(function () {
     if (!pdb) { toast("This browser cannot store photos — they will be lost when the page is closed"); startupSiteCheck(); return; }
