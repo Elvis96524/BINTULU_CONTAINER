@@ -183,6 +183,7 @@
   <section id="sec-register"></section>
   <section id="sec-loading"></section>
   <section id="sec-repair"></section>
+  <section id="sec-received"></section>
 </main>
 <datalist id="dl-containers"></datalist>
 <datalist id="dl-places"></datalist>
@@ -286,7 +287,7 @@
   }
 
   // ---------- tabs ----------
-  var TABS = [["summary", "Summary", 0], ["register", "Containers & Certificates", 1], ["loading", "Movement History", 1], ["repair", "Repair Requests", 1]];
+  var TABS = [["summary", "Summary", 0], ["register", "Containers & Certificates", 1], ["loading", "Movement History", 1], ["repair", "Repair Requests", 1], ["received", "Received Photos", 1]];
   var cur = "summary";
   var tabsEl = $("#tabs");
   TABS.forEach(function (t) {
@@ -558,7 +559,7 @@
     var d = document.createElement("dialog"); d.id = "dlg-photos"; d.className = "wide";
     d.innerHTML = '<h3 id="ph-title" style="font-size:20px;margin:0"></h3><p class="hint" id="ph-sub" style="margin:4px 0 10px"></p>' +
       '<div class="alertbox hidden" id="ph-alert"></div>' +
-      '<div class="addrow" id="ph-actions" style="margin:0 0 12px"><button class="btn sm" type="button" id="ph-cam-btn">📷 Take photo</button><button class="btn sm sec" type="button" id="ph-up-btn">Upload photos</button>' +
+      '<div class="addrow" id="ph-actions" style="margin:0 0 12px"><button class="btn sm" type="button" id="ph-cam-btn">📷 Take photo</button><button class="btn sm sec" type="button" id="ph-up-btn">Upload photos</button><button class="btn sm sec" type="button" id="ph-recv-btn">📥 From received photos</button>' +
       '<input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-up" accept="image/*" multiple hidden></div>' +
       '<div class="thumbs" id="ph-grid"></div>' +
       '<div class="addrow hidden" id="ph-arc-row"><button class="btn sm sec" type="button" id="ph-arc-btn">📦 Open archive file to view</button><input type="file" id="ph-arc-file" accept=".json" hidden></div><div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-photos">Close</button></div>';
@@ -569,6 +570,7 @@
     document.body.appendChild(d2);
     $("#ph-cam-btn").onclick = function () { $("#ph-cam").click(); };
     $("#ph-up-btn").onclick = function () { $("#ph-up").click(); };
+    $("#ph-recv-btn").onclick = function () { openReceivedPicker(); };
     $("#ph-cam").addEventListener("change", function () { handlePhotoFiles(this); });
     $("#ph-up").addEventListener("change", function () { handlePhotoFiles(this); });
     $("#ph-arc-btn").onclick = function () { $("#ph-arc-file").click(); };
@@ -605,7 +607,7 @@
     list = list.slice().sort(byTime);
     $("#ph-grid").innerHTML = list.length ? list.map(function (p) {
       return '<figure class="thumb"><img src="' + esc(p.data) + '" alt="Container photo" data-pbig="' + p.id + '">' +
-        '<figcaption class="small">' + esc(p.date) + " " + esc(p.time) + " · " + photoKB(p) + " KB" + (p.late ? ' <span class="badge b-warn">Late</span>' : "") + (edit ? ' <button class="del" type="button" title="Delete photo" data-pdel="' + p.id + '">✕</button>' : "") + "</figcaption></figure>";
+        '<figcaption class="small">' + esc(p.date) + " " + esc(p.time) + " · " + photoKB(p) + " KB" + (p.src ? "<br>" + esc(p.src) : "") + (p.late ? ' <span class="badge b-warn">Late</span>' : "") + (edit ? ' <button class="del" type="button" title="Delete photo" data-pdel="' + p.id + '">✕</button>' : "") + "</figcaption></figure>";
     }).join("") : (stubs.length ? "" : '<div class="muted">No photos yet.</div>');
     if (stubs.length) $("#ph-grid").innerHTML += stubs.slice().sort(byTime).map(function (p) {
       return '<figure class="thumb stub"><div class="stubbox">📦</div><figcaption class="small">' + esc(p.date) + " " + esc(p.time) + " · " + p.kb + " KB · in archive" + (p.late ? ' <span class="badge b-warn">Late</span>' : "") + "</figcaption></figure>";
@@ -847,7 +849,7 @@
       h += "<h2>Photos</h2>" + loads.map(function (l, i) {
         var ph = photosOfLoad(l._id).slice().sort(byTime), st = data.photoStubs.filter(function (x) { return x.loadId === l._id; });
         return '<div class="cont"><div class="chead"><span class="num">' + (i + 1) + '</span><span class="no mono">' + esc(l.container) + '</span><span class="info">' + esc(l.trailer ? "Trailer " + l.trailer + " · " : "") + "Loaded " + esc(l.date) + " " + esc(l.start) + "</span>" + (l.temp ? tempPill(l.temp) : "") + "</div>" +
-          (ph.length ? '<div class="pgrid">' + ph.map(function (p) { return '<figure><img src="' + esc(p.data) + '" alt="Container photo"><figcaption><span>' + esc(p.date) + " " + esc(p.time) + "</span>" + (p.late ? '<span class="pill p-late">LATE</span>' : "") + "</figcaption></figure>"; }).join("") + "</div>" : (st.length ? "" : '<p class="muted">No photos recorded.</p>')) +
+          (ph.length ? '<div class="pgrid">' + ph.map(function (p) { return '<figure><img src="' + esc(p.data) + '" alt="Container photo"><figcaption><span>' + esc(p.date) + " " + esc(p.time) + (p.src ? " · " + esc(p.src) : "") + "</span>" + (p.late ? '<span class="pill p-late">LATE</span>' : "") + "</figcaption></figure>"; }).join("") + "</div>" : (st.length ? "" : '<p class="muted">No photos recorded.</p>')) +
           (st.length ? '<p class="muted">' + st.length + " photo(s) are in an archive file and are not shown here. Restore the archive in Tools → Photo storage &amp; archive to include them.</p>" : "") + "</div>";
       }).join("");
     }
@@ -1235,6 +1237,167 @@
     }
   });
 
+  // ---------- received photos (sent from the Fu Sheng Store) ----------
+  // Photos arrive as an encrypted bundle per packing list in a transfer repository. They are kept in their own IndexedDB
+  // (not in data.json) until you pick them for a container in its photo window.
+  var XF_KEY = "containerRecords.xfer", recv = [], rdb = null, recvIndex = null, recvMsg = "", recvBusy = false;
+  function xfCfg() { var c = {}; try { c = JSON.parse(localStorage.getItem(XF_KEY) || "{}") || {}; } catch (e) {} if (!c.repo) c.repo = "Elvis96524/Assistant-photos-transfer"; return c; }
+  function xfStore(c) { try { localStorage.setItem(XF_KEY, JSON.stringify(c)); } catch (e) {} }
+  function rdbOpen(cb) {
+    try {
+      var rq = indexedDB.open("containerRecordsReceived", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("r", { keyPath: "id" }); };
+      rq.onsuccess = function () { rdb = rq.result; try { var g = rdb.transaction("r").objectStore("r").getAll(); g.onsuccess = function () { recv = g.result || []; cb(); }; g.onerror = function () { cb(); }; } catch (e) { cb(); } };
+      rq.onerror = function () { cb(); };
+    } catch (e) { cb(); }
+  }
+  function rdbPut(rec) { if (!rdb) return; try { rdb.transaction("r", "readwrite").objectStore("r").put(rec); } catch (e) {} }
+  function rdbDel(id) { if (!rdb) return; try { rdb.transaction("r", "readwrite").objectStore("r").delete(id); } catch (e) {} }
+  function xfOpen(file, pw) { return decryptPayload({ salt: file.salt, iv: file.iv, data: file.data, iterations: file.iterations, gzip: false }, pw); }
+  function xfGet(c, path) {
+    return fetch("https://api.github.com/repos/" + c.repo + "/contents/" + path + "?t=" + Date.now(), { headers: { Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" }, cache: "no-store" }).then(function (r) {
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(ghMsg(r.status));
+      return r.json();
+    });
+  }
+  function xfWrongPw() { return new Error("Wrong transfer password (or the list was made with another password)."); }
+  function xfCheck() {
+    var c = xfCfg(); if (!c.pw) { openXfDialog(); return Promise.resolve(); }
+    recvBusy = true; recvMsg = "Checking…"; renderReceived();
+    return xfGet(c, "index.json").then(function (f) {
+      if (!f) { recvIndex = []; recvMsg = "Nothing has been sent yet."; return; }
+      return xfOpen(f, c.pw).then(function (o) { recvIndex = o.list || []; recvMsg = recvIndex.length + " packing list(s) available."; }, function () { throw xfWrongPw(); });
+    }).catch(function (e) { recvMsg = "⚠ " + (e.message || "Could not reach the transfer repository"); })
+      .then(function () { recvBusy = false; renderReceived(); });
+  }
+  function xfDownload(id) {
+    var c = xfCfg(); if (!c.pw) { openXfDialog(); return; }
+    recvBusy = true; recvMsg = "Downloading…"; renderReceived();
+    xfGet(c, "t/" + encodeURIComponent(id) + ".json").then(function (f) {
+      if (!f) throw new Error("That packing list was not found in the repository.");
+      return xfOpen(f, c.pw).catch(function () { throw xfWrongPw(); });
+    }).then(function (o) {
+      var n = 0;
+      recv = recv.filter(function (r) { if (r.tid === o.id) { rdbDel(r.id); return false; } return true; });
+      (o.photos || []).forEach(function (p) {
+        var rec = { id: o.id + "|" + (p.kind || "packed") + "|" + p.box + "|" + p.ts + "|" + (p.item || ""), tid: o.id, pl: o.pl, order: o.order, vessel: o.vessel, sent: o.sent, box: p.box, cn: normCn(p.cn), kind: p.kind || "packed", item: p.item || "", ts: p.ts, by: p.by, data: "data:image/jpeg;base64," + p.data };
+        recv.push(rec); rdbPut(rec); n++;
+      });
+      recvMsg = "Downloaded " + n + " photo(s) from " + (o.pl || "packing list") + ".";
+    }).catch(function (e) { recvMsg = "⚠ " + (e.message || "Download failed"); })
+      .then(function () { recvBusy = false; renderReceived(); });
+  }
+  function normCn(x) { return String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+  function rcLabel(r) { return "Fu Sheng · PL " + (r.pl || "?") + (r.kind === "item" ? " · " + (r.item || "Item") + " (loaded)" : " · Box " + r.box + (r.kind === "loaded" ? " (loaded)" : " (packed)")); }
+  function attachReceived(r, no) {
+    var al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null;
+    if (cyclePhotos(no).some(function (p) { return p.rid === r.id; })) return false;
+    var d = r.ts ? new Date(r.ts) : new Date(), ok = !isNaN(d);
+    var rec = { id: uid(), container: no, loadId: al ? al._id : "", late: !!al, date: ok ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : todayStr(), time: ok ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : nowStr(),
+      vessel: v ? v.name : "", by: r.by || userName(), data: r.data, src: rcLabel(r), rid: r.id };
+    photos.push(rec); pdbPut(rec); return true;
+  }
+  function autoAttach(tid) {
+    var g = xfGroups()[tid]; if (!g) return;
+    var byNo = {}; data.containers.forEach(function (c) { byNo[normCn(c.no)] = c.no; });
+    var n = 0, miss = {}, none = 0, late = 0;
+    g.photos.forEach(function (r) {
+      if (!r.cn) { none++; return; }
+      var no = byNo[r.cn]; if (!no) { miss[r.cn] = 1; return; }
+      if (attachReceived(r, no)) { n++; if (activeLoad(no)) late++; }
+    });
+    renderAll(); refreshEstimate();
+    var m = n + " photo(s) attached to their containers" + (late ? " (" + late + " marked LATE — container already loaded)" : "") + ".";
+    if (Object.keys(miss).length) m += " Not in the register: " + Object.keys(miss).join(", ") + ".";
+    if (none) m += " " + none + " photo(s) had no container — pick them by hand.";
+    recvMsg = m; renderReceived(); toast(m);
+  }
+  function xfGroups() {
+    var g = {};
+    recv.forEach(function (r) { var k = g[r.tid] || (g[r.tid] = { tid: r.tid, pl: r.pl, order: r.order, vessel: r.vessel, sent: r.sent, photos: [] }); k.photos.push(r); });
+    Object.keys(g).forEach(function (k) { g[k].photos.sort(function (a, b) { return a.box - b.box; }); });
+    return g;
+  }
+  function renderReceived() {
+    var el = $("#sec-received"); if (!el) return;
+    var g = xfGroups(), rows = [], seen = {};
+    (recvIndex || []).forEach(function (x) { seen[x.id] = 1; rows.push({ cns: x.cns || [], id: x.id, pl: x.pl, order: x.order, vessel: x.vessel, sent: x.sent, by: x.by, count: x.count, kb: x.kb, local: g[x.id] ? g[x.id].photos.length : 0, upd: g[x.id] && g[x.id].sent !== x.sent }); });
+    Object.keys(g).forEach(function (k) { if (!seen[k]) rows.push({ cns: g[k].photos.map(function (p) { return p.cn; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }), id: k, pl: g[k].pl, order: g[k].order, vessel: g[k].vessel, sent: g[k].sent, by: "", count: g[k].photos.length, kb: 0, local: g[k].photos.length, upd: false }); });
+    rows.sort(function (a, b) { return String(b.sent).localeCompare(String(a.sent)); });
+    $("#cnt-received").textContent = recv.length ? Object.keys(g).length : 0;
+    el.innerHTML = '<div class="card"><h3 style="margin:0 0 6px">Received photos</h3><p class="hint">Box photos sent from the Fu Sheng Store (packing lists). Download a packing list here, then pick its photos inside a container\'s 📷 window.</p>' +
+      '<div class="addrow" style="margin:0 0 10px"><button class="btn sm" type="button" id="rv-check"' + (recvBusy ? " disabled" : "") + '>🔄 Check for new photos</button><button class="btn sm sec" type="button" id="rv-set">Settings…</button><span class="small muted" id="rv-msg">' + esc(recvMsg) + "</span></div>" +
+      (rows.length ? '<div class="tablewrap"><table><thead><tr><th>Packing list</th><th>Order</th><th>Vessel</th><th>Containers</th><th>Sent</th><th>Photos</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
+        return "<tr><td>" + esc(r.pl) + "</td><td>" + esc(r.order) + "</td><td>" + esc(r.vessel) + "</td><td>" + esc((r.cns || []).join(", ")) + "</td><td>" + esc(r.sent ? new Date(r.sent).toLocaleString() : "") + (r.by ? "<br><span class=\"small muted\">" + esc(r.by) + "</span>" : "") + "</td><td>" + r.count + (r.kb ? ' <span class="small muted">(' + r.kb + " KB)</span>" : "") + "</td><td>" +
+          (r.local && !r.upd ? '<span class="badge b-ok">✓ Downloaded</span> ' : '<button class="btn sm" type="button" data-rvget="' + esc(r.id) + '"' + (recvBusy ? " disabled" : "") + ">" + (r.upd ? "Update" : "Download") + "</button> ") +
+          (r.local ? '<button class="btn sm" type="button" data-rvatt="' + esc(r.id) + '" title="Add each photo to the container it was loaded into">Attach to containers</button> <button class="btn sm sec" type="button" data-rvdel=""' + esc(r.id) + '">Remove</button>' : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : '<div class="muted">Nothing here yet. Press “Check for new photos”.</div>') + "</div>";
+    $("#rv-check").onclick = xfCheck; $("#rv-set").onclick = openXfDialog;
+    Array.prototype.forEach.call(el.querySelectorAll("[data-rvget]"), function (b) { b.onclick = function () { xfDownload(b.dataset.rvget); }; });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-rvatt]"), function (b) { b.onclick = function () { autoAttach(b.dataset.rvatt); }; });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-rvdel]"), function (b) {
+      b.onclick = function () {
+        if (!confirm("Remove the downloaded photos of this packing list from this device?\nPhotos already added to containers are not affected.")) return;
+        var id = b.dataset.rvdel; recv = recv.filter(function (r) { if (r.tid === id) { rdbDel(r.id); return false; } return true; }); renderReceived();
+      };
+    });
+  }
+  function buildReceived() {
+    var d = document.createElement("dialog"); d.id = "dlg-xf";
+    d.innerHTML = '<form id="form-xf" autocomplete="off"><h3>Received photos — settings</h3>' +
+      '<div class="field wide"><label>Transfer repository (owner/name)</label><input name="repo" autocapitalize="off" spellcheck="false"></div>' +
+      '<div class="field wide"><label>Transfer password</label><input type="password" name="pw" autocomplete="off"><div class="hint small">Same password as entered in the Fu Sheng Store when sending. Saved on this device; change it here at any time.</div></div>' +
+      '<div id="xf-err" class="pwerr"></div><div class="submit"><button class="btn" type="submit">Save</button><button class="btn sec" type="button" data-close="dlg-xf">Cancel</button></div></form>';
+    document.body.appendChild(d);
+    $("#form-xf").addEventListener("submit", function (e) {
+      e.preventDefault(); var f = e.target.elements, repo = f.repo.value.trim(), pw = f.pw.value;
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { $("#xf-err").textContent = "Write it as owner/name, for example Elvis96524/Assistant-photos-transfer"; return; }
+      if (pw.length < 8) { $("#xf-err").textContent = "The password needs at least 8 characters."; return; }
+      xfStore({ repo: repo, pw: pw }); d.close(); recvIndex = null; recvMsg = ""; renderReceived(); xfCheck();
+    });
+    var p = document.createElement("dialog"); p.id = "dlg-rpick"; p.className = "wide";
+    p.innerHTML = '<h3 style="font-size:20px;margin:0" id="rp-title">Pick from received photos</h3><p class="hint small" id="rp-sub"></p><div id="rp-body"></div>' +
+      '<div class="addrow"><button class="btn" type="button" id="rp-add">Add selected</button><button class="btn sec" type="button" data-close="dlg-rpick">Close</button><span class="small muted" id="rp-count"></span></div>';
+    document.body.appendChild(p);
+    $("#rp-add").onclick = addReceivedPicked;
+    p.addEventListener("change", function (e) { if (e.target.matches("[data-rpsel]")) rpCount(); if (e.target.matches("[data-rpall]")) { Array.prototype.forEach.call(p.querySelectorAll('[data-rpsel="' + e.target.dataset.rpall + '"]:not(:disabled)'), function (c) { c.checked = e.target.checked; }); rpCount(); } });
+  }
+  function openXfDialog() { var c = xfCfg(), f = $("#form-xf").elements; f.repo.value = c.repo; f.pw.value = c.pw || ""; $("#xf-err").textContent = ""; $("#dlg-xf").showModal(); }
+  function rpCount() { var n = $("#dlg-rpick").querySelectorAll("[data-rpsel]:checked").length; $("#rp-count").textContent = n ? n + " selected" : ""; }
+  function openReceivedPicker() {
+    if (!photoCtx || photoCtx.mode !== "edit") return;
+    var no = photoCtx.no, c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null, vn = v ? v.name : "";
+    var used = {}; cyclePhotos(no).forEach(function (p) { if (p.rid) used[p.rid] = 1; });
+    var want = normCn(no), g = xfGroups(), hit = function (k) { return g[k].photos.some(function (p) { return p.cn === want; }); };
+    var keys = Object.keys(g).sort(function (a, b) {
+      var am = hit(a) ? 0 : vn && g[a].vessel === vn ? 1 : 2, bm = hit(b) ? 0 : vn && g[b].vessel === vn ? 1 : 2;
+      return am - bm || String(g[b].sent).localeCompare(String(g[a].sent));
+    });
+    $("#rp-title").textContent = "Pick photos for " + no;
+    $("#rp-sub").textContent = "Tick the photos to add. Photos already added to this container are greyed out.";
+    $("#rp-body").innerHTML = keys.length ? keys.map(function (k) {
+      var x = g[k];
+      return '<div style="margin:12px 0 4px"><b>' + esc(x.pl) + "</b> · " + esc(x.vessel) + (x.order ? " · " + esc(x.order) : "") + (hit(k) ? ' <span class="badge b-ok">has photos for this container</span>' : vn && x.vessel === vn ? ' <span class="badge b-ok">same vessel</span>' : "") +
+        ' <label class="small" style="margin-left:8px"><input type="checkbox" data-rpall="' + esc(k) + '"> all</label></div><div class="thumbs">' +
+        x.photos.map(function (p) {
+          return '<figure class="thumb"><img src="' + esc(p.data) + '" alt="Box ' + p.box + '"><figcaption class="small"><label><input type="checkbox" data-rpsel="' + esc(k) + '" value="' + esc(p.id) + '"' + (used[p.id] ? " disabled" : "") + (p.cn === want && !used[p.id] ? " checked" : "") + "> " + (p.kind === "item" ? esc(p.item || "Item") : "Box " + p.box) + (p.kind === "loaded" ? " · loaded" : p.kind === "packed" ? " · packed" : " · loaded") + (used[p.id] ? " · added" : "") + '<br><span class="muted">' + (p.cn ? (p.cn === want ? "this container" : esc(p.cn)) : "no container") + "</span></label></figcaption></figure>";
+        }).join("") + "</div>";
+    }).join("") : '<div class="muted">No received photos on this device yet. Open the “Received Photos” tab, press Check for new photos, then Download the packing list.</div>';
+    rpCount(); $("#dlg-rpick").showModal();
+  }
+  function addReceivedPicked() {
+    if (!photoCtx || photoCtx.mode !== "edit") return;
+    var no = photoCtx.no, al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null, n = 0;
+    Array.prototype.forEach.call($("#dlg-rpick").querySelectorAll("[data-rpsel]:checked"), function (cb) {
+      var r = recv.filter(function (x) { return x.id === cb.value; })[0]; if (!r) return;
+      if (attachReceived(r, no)) n++;
+    });
+    if (!n) { toast("Tick at least one photo"); return; }
+    $("#dlg-rpick").close(); renderAll(); refreshEstimate();
+    toast(n + " photo(s) added" + (al ? " — recorded as LATE (container already loaded)" : ""));
+  }
+
   // ---------- refresh ----------
   function renderAll() {
     $("#dl-containers").innerHTML = data.containers.map(function (c) { return '<option value="' + esc(c.no) + '">'; }).join("");
@@ -1538,8 +1701,9 @@
   // ---------- init ----------
   try { $("#userName").value = localStorage.getItem(USER_KEY) || ""; } catch (e) {}
   $("#userName").addEventListener("input", function () { try { localStorage.setItem(USER_KEY, this.value); } catch (e) {} });
-  buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog(); buildReportDialog(); buildCheckDialog(); buildContainerEdit();
-  renderAll();
+  buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog(); buildReportDialog(); buildCheckDialog(); buildContainerEdit(); buildReceived();
+  renderAll(); renderReceived();
+  rdbOpen(function () { renderReceived(); });
   pdbOpen(function () {
     if (!pdb) { toast("This browser cannot store photos — they will be lost when the page is closed"); startupSiteCheck(); return; }
     pdbAll(function (list) { photos = list; renderAll(); refreshEstimate(); startupSiteCheck(); });
