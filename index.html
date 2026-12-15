@@ -148,28 +148,40 @@
     body { background:#fff; }
     .card { border:none; padding:0; }
   }
+  .hbtn { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.4); color:#fff; border-radius:6px; padding:5px 10px; cursor:pointer; font-size:14px; }
+  .syncmsg { font-size:12px; opacity:.9; } .syncmsg.bad { color:#ffd2cc; font-weight:700; }
+  #auth { position:fixed; inset:0; z-index:100; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; }
+  #auth .box { background:#fff; border-radius:14px; padding:26px; width:min(420px,100%); box-shadow:0 12px 40px rgba(0,0,0,.18); }
+  #auth h2 { margin:0 0 6px; } #auth .alt { margin-top:16px; font-size:13px; color:var(--muted); }
+  .linkbtn { background:none; border:none; color:var(--brand); text-decoration:underline; cursor:pointer; font-size:13px; padding:0; }
+  body.locked > header, body.locked > nav, body.locked > main { visibility:hidden; }
 </style>
 </head>
 <body>
 
+<div id="auth" class="hidden"></div>
 <header>
   <h1>Container Records</h1>
   <div class="hright">
-    <input id="userName" placeholder="Your name (auto-fills “by”)">
-    <details class="menu">
+    <span id="syncMsg" class="syncmsg"></span><button id="syncBtn" class="hbtn" type="button" title="Refresh now">🔄</button>
+    <details class="menu" id="userMenu">
+      <summary id="userSum">👤</summary>
+      <div class="items">
+        <button id="mMyPw">Change my password</button>
+        <button id="mLogout">Log out</button>
+      </div>
+    </details>
+    <details class="menu" id="toolsMenu">
       <summary>⋯ Tools</summary>
       <div class="items">
         <button id="mExport">Export this page (CSV)</button>
         <button id="mPrint">Print</button>
-        <button id="mSave">Save data.json (encrypted)</button>
-        <button id="mOpen">Open data.json file</button>
         <button id="mStore">Photo storage &amp; archive…</button>
-        <button id="mPw">Change data.json password</button>
-        <button id="mGhPush" class="sep">Push to GitHub</button>
-        <button id="mGhPull">Pull from GitHub</button>
-        <button id="mGhSet">GitHub sync settings…</button>
-        <button id="mFeed">Publish container list now</button>
-        <button id="mFeedPw">Container list password…</button>
+        <button id="mSave" class="admin sep">Backup (password-protected)…</button>
+        <button id="mOpen" class="admin">Restore from backup…</button>
+        <button id="mGhSet" class="admin sep">Cloud sync settings…</button>
+        <button id="mFeed" class="admin">Publish container list now</button>
+        <button id="mFeedPw" class="admin">Container list password…</button>
       </div>
     </details>
     <input type="file" id="restoreFile" accept=".json" hidden>
@@ -184,6 +196,7 @@
   <section id="sec-loading"></section>
   <section id="sec-repair"></section>
   <section id="sec-received"></section>
+  <section id="sec-users"></section>
 </main>
 <datalist id="dl-containers"></datalist>
 <datalist id="dl-places"></datalist>
@@ -207,7 +220,8 @@
   function val(form, n) { var el = form.elements[n]; return el && el.value ? el.value.trim() : ""; }
   // optional temperature: "" when blank, null (with a message) when not a number
   function tempVal(f) { var t = val(f, "temp").replace(",", "."); if (t && !/^-?\d+(\.\d+)?$/.test(t)) { toast("Temperature must be a number, for example -18 or 4.5"); return null; } return t; }
-  function userName() { return $("#userName").value.trim(); }
+  var curUser = null;
+  function userName() { return curUser ? curUser.name : ""; }
 
   function fld(name, label, type, o) {
     o = o || {};
@@ -237,12 +251,13 @@
   function match(r, q) { return !q || JSON.stringify(r).toLowerCase().indexOf(q) > -1; }
 
   // ---------- storage ----------
+  var DATA_ARRAYS = ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs", "checks", "users", "photoMeta"];
   var data = load();
   function load() {
     var d = {};
     try { d = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
     if (typeof d !== "object" || Array.isArray(d)) d = {};
-    ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs", "checks"].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    DATA_ARRAYS.forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
     return d;
   }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { toast("Could not save to browser storage"); } if (typeof schedulePublish === "function") schedulePublish(); }
@@ -287,7 +302,7 @@
   }
 
   // ---------- tabs ----------
-  var TABS = [["summary", "Summary", 0], ["register", "Containers & Certificates", 1], ["loading", "Movement History", 1], ["repair", "Repair Requests", 1], ["received", "Received Photos", 1]];
+  var TABS = [["summary", "Summary", 0], ["register", "Containers & Certificates", 1], ["loading", "Movement History", 1], ["repair", "Repair Requests", 1], ["received", "Received Photos", 1], ["users", "Users", 0]];
   var cur = "summary";
   var tabsEl = $("#tabs");
   TABS.forEach(function (t) {
@@ -333,11 +348,19 @@
 
     var d4 = document.createElement("dialog"); d4.id = "dlg-vmanage"; d4.className = "wide";
     d4.innerHTML = '<div class="vhead"><h3 id="vm-title" style="font-size:20px"></h3><div><button class="btn sm" type="button" id="vm-report">Loading report</button> <button class="del" type="button" id="vm-del">Delete vessel</button></div></div>' +
+      '<div class="card" id="vm-ship" style="margin:12px 0 0"></div>' +
       '<div class="addrow"><div class="field"><label>Reserve another container for this vessel</label><select id="vm-add-sel"></select></div><button class="btn sm" type="button" id="vm-add">Reserve</button></div>' +
       '<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Container No.</th><th>Size (L x W x H)</th><th>Status</th><th>Since</th><th>Action</th><th></th></tr></thead><tbody id="tb-vessel"></tbody></table></div>' +
       '<div style="margin-top:14px"><button class="btn sec" type="button" data-close="dlg-vmanage">Close</button></div>';
     document.body.appendChild(d4);
     d4.addEventListener("close", function () { openVessel = null; });
+    d4.addEventListener("click", function (e) {
+      var t = e.target.closest("button"), v = vesselById(openVessel); if (!t || !v) return;
+      if (t.id === "vm-ship-save") { curShip(v).label = $("#vm-ship-label").value.trim(); save(); renderAll(); toast("Saved"); }
+      else if (t.id === "vm-ship-rep") repOpen(v._id, v.cur);
+      else if (t.id === "vm-ship-next") { if (confirm("Finish " + shipName(curShip(v)) + " and start the next shipment for " + v.name + "?\n\nIts report stays available here. Containers still reserved move to the new shipment.")) startNextShip(v); }
+      else if (t.dataset.shiprep) repOpen(v._id, t.dataset.shiprep);
+    });
 
     $("#form-back").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -348,6 +371,10 @@
       l.bl = { date: date, time: time, source: "", reason: "", items: "", qty: "", weight: "", inspection: "", storedAt: "", by: userName(), checkedBy: "", condition: "", remarks: "", temp: temp };
       l.status = "Backloaded"; c.vessel = "";
       save(); $("#dlg-back").close(); renderAll(); toast(no + " → Backloaded (" + date + " " + time + ")");
+      var vv = l.vesselId ? vesselById(l.vesselId) : null;
+      if (vv && !data.loads.some(function (x) { return x.vesselId === vv._id && x.status === "Loaded"; })) setTimeout(function () {
+        if (confirm("All loaded containers of " + vv.name + " are backloaded.\n\nFinish " + shipName(curShip(vv)) + " and start the next shipment now?\n\nIts report stays available in the vessel window.")) startNextShip(vv);
+      }, 300);
     });
     $("#vm-add").onclick = function () {
       var no = $("#vm-add-sel").value, c = no && boxByNo(no);
@@ -483,8 +510,9 @@
     try { var rq = pdb.transaction("photos").objectStore("photos").getAll(); rq.onsuccess = function () { cb(rq.result || []); }; rq.onerror = function () { cb([]); }; } catch (e) { cb([]); }
   }
   function pdbPut(rec) { if (!pdb) return; try { var tx = pdb.transaction("photos", "readwrite"); tx.onabort = tx.onerror = function () { photoSaveFailed(); }; tx.objectStore("photos").put(rec); } catch (e) { photoSaveFailed(); } }
-  function pdbDel(id) { if (!pdb) return; try { pdb.transaction("photos", "readwrite").objectStore("photos").delete(id); } catch (e) {} }
+  function pdbDel(id) { noteDel(id); if (!pdb) return; try { pdb.transaction("photos", "readwrite").objectStore("photos").delete(id); } catch (e) {} }
   function pdbReplace(list) {
+    var keepIds = {}; list.forEach(function (r) { keepIds[r.id] = 1; }); photos.forEach(function (p) { if (!keepIds[p.id]) noteDel(p.id); });
     photos = list;
     if (!pdb) return;
     try { var st = pdb.transaction("photos", "readwrite").objectStore("photos"); st.clear(); list.forEach(function (r) { st.put(r); }); } catch (e) {}
@@ -816,9 +844,32 @@
     }).join("");
   }
   function tempPill(t) { return t === "" || t == null ? '<span class="muted">—</span>' : '<span class="pill p-temp">' + esc(t) + " °C</span>"; }
-  function reportHtml(v) {
-    var loads = data.loads.filter(function (l) { return l.vesselId === v._id; }).sort(function (a, b) { return (a.date + a.start) < (b.date + b.start) ? -1 : 1; });
-    var waiting = vesselBoxes(v._id).filter(function (c) { return !activeLoad(c.no); });
+  // ---------- shipments: every vessel has a numbered shipment; a new one starts after the previous one is backloaded ----------
+  var repOpen = null;
+  function ensureShips(v) {
+    if (!v.ships || !v.ships.length) { v.ships = [{ id: "s1", no: 1, label: "", opened: "", closed: "" }]; v.cur = "s1"; }
+    if (!v.cur || !v.ships.some(function (s) { return s.id === v.cur; })) v.cur = v.ships[v.ships.length - 1].id;
+    return v;
+  }
+  function curShip(v) { ensureShips(v); return v.ships.filter(function (s) { return s.id === v.cur; })[0]; }
+  function loadShip(l, v) { return l.ship || v.ships[0].id; }                 // loads made before shipments existed belong to the first shipment
+  function shipLoads(v, sid) { ensureShips(v); return data.loads.filter(function (l) { return l.vesselId === v._id && loadShip(l, v) === sid; }); }
+  function shipName(s) { return "Shipment " + s.no + (s.label ? " — " + s.label : ""); }
+  function shipTag(l) { var v = l.vesselId ? vesselById(l.vesselId) : null; if (!v || !v.ships || v.ships.length < 2) return ""; var s = v.ships.filter(function (x) { return x.id === loadShip(l, v); })[0]; return s ? ' <span class="small muted">· Shipment ' + s.no + "</span>" : ""; }
+  function startNextShip(v) {
+    ensureShips(v); var S = curShip(v);
+    if (data.loads.some(function (l) { return l.vesselId === v._id && l.status === "Loaded"; })) { toast("Backload the loaded containers first"); return; }
+    if (!shipLoads(v, S.id).length) { toast("This shipment has no loaded containers yet"); return; }
+    S.closed = todayStr();
+    var ns = { id: uid(), no: Math.max.apply(null, v.ships.map(function (x) { return x.no; })) + 1, label: "", opened: todayStr(), closed: "" };
+    v.ships.push(ns); v.cur = ns.id; save(); renderAll();
+    toast("Shipment " + S.no + " finished — Shipment " + ns.no + " started for " + v.name);
+  }
+  function reportHtml(v, sid) {
+    ensureShips(v);
+    var S = v.ships.filter(function (x) { return x.id === sid; })[0] || curShip(v);
+    var loads = shipLoads(v, S.id).sort(function (a, b) { return (a.date + a.start) < (b.date + b.start) ? -1 : 1; });
+    var waiting = S.id === v.cur ? vesselBoxes(v._id).filter(function (c) { return !activeLoad(c.no); }) : [];
     var nPh = 0, nLate = 0, nArc = 0, nTemp = 0, issues = [];
     loads.forEach(function (l) {
       var ph = photosOfLoad(l._id), st = data.photoStubs.filter(function (x) { return x.loadId === l._id; }), late = ph.concat(st).filter(function (p) { return p.late; }).length;
@@ -831,7 +882,7 @@
     });
     waiting.forEach(function (c) { issues.push(c.no + ": reserved but not loaded yet"); });
     var first = loads.length ? loads[0].date + " " + loads[0].start : "—", last = loads.length ? loads[loads.length - 1].date + " " + loads[loads.length - 1].start : "—";
-    var h = '<div class="rep"><div class="hero"><div class="kicker">LOADING REPORT</div><h1>' + esc(v.name) + '</h1><div class="meta">' + (v.etd ? "<span><b>Departs</b>" + esc(v.etd) + "</span>" : "") +
+    var h = '<div class="rep"><div class="hero"><div class="kicker">LOADING REPORT · SHIPMENT ' + S.no + '</div><h1>' + esc(v.name) + '</h1><div class="meta">' + (S.label ? "<span><b>Order / voyage</b>" + esc(S.label) + "</span>" : "") + (v.etd ? "<span><b>Departs</b>" + esc(v.etd) + "</span>" : "") +
       "<span><b>Generated</b>" + esc(todayStr()) + " " + esc(nowStr()) + "</span>" + (userName() ? "<span><b>Prepared by</b>" + esc(userName()) + "</span>" : "") + "</div></div>" +
       '<div class="facts"><div class="fact"><b>' + loads.length + "</b><span>Containers loaded</span></div>" + (waiting.length ? '<div class="fact"><b>' + waiting.length + "</b><span>Not loaded yet</span></div>" : "") +
       '<div class="fact"><b>' + (nPh + nArc) + "</b><span>Photos" + (nArc ? " (" + nArc + " archived)" : "") + "</span></div>" + (nTemp ? '<div class="fact"><b>' + nTemp + "</b><span>Temperature readings</span></div>" : "") +
@@ -853,25 +904,37 @@
           (st.length ? '<p class="muted">' + st.length + " photo(s) are in an archive file and are not shown here. Restore the archive in Tools → Photo storage &amp; archive to include them.</p>" : "") + "</div>";
       }).join("");
     }
-    return h + '<div class="sign"><div>Prepared by</div><div>Checked by</div><div>Date</div></div><div class="foot"><span>Container Records</span><span>' + esc(v.name) + " · " + esc(todayStr()) + "</span></div></div>";
+    return h + '<div class="sign"><div>Prepared by</div><div>Checked by</div><div>Date</div></div><div class="foot"><span>Container Records</span><span>' + esc(v.name) + " · Shipment " + S.no + " · " + esc(todayStr()) + "</span></div></div>";
   }
   function buildReportDialog() {
     var sty = document.createElement("style"); sty.textContent = REPORT_CSS + "dialog.report{width:min(960px,96vw);max-height:92vh}"; document.head.appendChild(sty);
     var d = document.createElement("dialog"); d.id = "dlg-report"; d.className = "wide report";
-    d.innerHTML = '<div id="rep-body"></div><div class="addrow repact" style="margin-top:16px"><button class="btn" type="button" id="rep-print">Print / Save as PDF</button><button class="btn sec" type="button" id="rep-dl">Download report (HTML)</button><button class="btn sec" type="button" data-close="dlg-report">Close</button></div>';
+    d.innerHTML = '<div class="addrow repact" style="margin:0 0 12px"><div class="field"><label>Shipment</label><select id="rep-ship"></select></div></div><div id="rep-body"></div><div class="addrow repact" style="margin-top:16px"><button class="btn" type="button" id="rep-print">Print / Save as PDF</button><button class="btn sec" type="button" id="rep-dl">Download report (HTML)</button><button class="btn sec" type="button" data-close="dlg-report">Close</button></div>';
     document.body.appendChild(d);
-    var rv = null;
-    function open() { var v = vesselById(openVessel); if (!v) return; rv = v._id; $("#rep-body").innerHTML = reportHtml(v); $("#dlg-report").showModal(); }
-    $("#vm-report").onclick = open;
+    var rv = null, rs = null;
+    function show(v, sid) {
+      rv = v._id; rs = sid;
+      $("#rep-ship").innerHTML = v.ships.slice().reverse().map(function (s) { return '<option value="' + s.id + '">' + esc(shipName(s)) + " · " + shipLoads(v, s.id).length + " container(s)" + (s.id === v.cur ? " · current" : "") + "</option>"; }).join("");
+      $("#rep-ship").value = sid; $("#rep-body").innerHTML = reportHtml(v, sid);
+      if (!$("#dlg-report").open) $("#dlg-report").showModal();
+    }
+    repOpen = function (vid, sid) {
+      var v = vesselById(vid); if (!v) return; ensureShips(v);
+      if (!sid) { sid = v.cur; if (!shipLoads(v, sid).length) { var prev = v.ships.slice().reverse().filter(function (s) { return shipLoads(v, s.id).length; })[0]; if (prev) sid = prev.id; } }
+      show(v, sid);
+    };
+    $("#rep-ship").onchange = function () { var v = vesselById(rv); if (v) show(v, this.value); };
+    $("#vm-report").onclick = function () { repOpen(openVessel); };
     $("#rep-print").onclick = function () {
       document.body.classList.add("printing-report");
       var done = function () { document.body.classList.remove("printing-report"); window.removeEventListener("afterprint", done); };
       window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500);
     };
     $("#rep-dl").onclick = function () {
-      var v = vesselById(rv); if (!v) return;
-      var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading Report - ' + esc(v.name) + "</title><style>body{margin:0;padding:24px;max-width:960px;margin:auto}" + REPORT_CSS + "@media print{body{padding:0}}</style></head><body>" + reportHtml(v) + "</body></html>";
-      download(html, "loading-report-" + v.name.replace(/[^\w-]+/g, "_") + "-" + todayStr() + ".html", "text/html");
+      var v = vesselById(rv); if (!v) return; ensureShips(v);
+      var S = v.ships.filter(function (x) { return x.id === rs; })[0] || curShip(v);
+      var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading Report - ' + esc(v.name) + " - Shipment " + S.no + "</title><style>body{margin:0;padding:24px;max-width:960px;margin:auto}" + REPORT_CSS + "@media print{body{padding:0}}</style></head><body>" + reportHtml(v, S.id) + "</body></html>";
+      download(html, "loading-report-" + v.name.replace(/[^\w-]+/g, "_") + "-shipment" + S.no + "-" + todayStr() + ".html", "text/html");
       toast("Report downloaded");
     };
   }
@@ -1001,7 +1064,7 @@
   }
   function publishFeed(manual) {
     var c = ghLoad();
-    if (!c.repo || !c.token) { if (manual) { toast("Set up GitHub sync first"); openGhDialog(); } return Promise.resolve(); }
+    if (!c.repo || !c.token) { if (manual) { toast("Set up Cloud sync first"); openGhDialog(); } return Promise.resolve(); }
     var pw0 = feedPw();
     if (!pw0 && !manual) { if (!warnedPw) { warnedPw = true; toast("Set a container list password (Tools → Container list password…) to share the list"); } return Promise.resolve(); }
     return (pw0 ? Promise.resolve(pw0) : askFeedPw(false)).then(function (pw) {
@@ -1075,7 +1138,7 @@
           (al ? '<span class="badge b-warn">Loaded</span><span class="small">' + esc(al.date) + " " + esc(al.start) + (al.trailer ? " · Trailer " + esc(al.trailer) : "") + (al.temp ? " · " + esc(al.temp) + " °C" : "") + "</span>" + photoBtn(c.no) + photoWarn(c.no) + checkBtn(c.no) + '<button class="btn sm warn" type="button" data-backbox="' + esc(c.no) + '">Backload</button>'
               : '<span class="badge b-info">Reserved</span>' + photoBtn(c.no) + checkBtn(c.no) + '<button class="btn sm" type="button" data-loadbox="' + esc(c.no) + '">Load</button>') + "</div>";
       }).join("") + (boxes.length > 6 ? '<div class="small muted">+' + (boxes.length - 6) + " more…</div>" : "");
-      return '<div class="vcard" data-vopen="' + v._id + '" tabindex="0" role="button"><div class="vname">' + esc(v.name) + '</div>' + (v.etd ? '<div class="small muted">Departs ' + esc(v.etd) + "</div>" : "") +
+      return '<div class="vcard" data-vopen="' + v._id + '" tabindex="0" role="button"><div class="vname">' + esc(v.name) + '</div><div class="small muted">Shipment ' + curShip(v).no + (curShip(v).label ? " — " + esc(curShip(v).label) : "") + "</div>" + (v.etd ? '<div class="small muted">Departs ' + esc(v.etd) + "</div>" : "") +
         '<div class="vbadges"><span class="badge b-info">' + waiting + ' reserved</span><span class="badge ' + (loaded ? "b-warn" : "b-neutral") + '">' + loaded + " loaded</span></div>" +
         (rows ? '<div class="vrows">' + rows + "</div>" : "") + "</div>";
     }).join("") : '<div class="card" style="grid-column:1/-1"><span class="muted">' + esc(emptyMsg) + "</span></div>";
@@ -1094,7 +1157,7 @@
     photos.forEach(function (p) { if (p.container === c.no && !p.loadId) { p.loadId = lid; pdbPut(p); } });
     var ck = data.checks.filter(function (x) { return x.container === c.no && !x.loadId; })[0]; if (ck) ck.loadId = lid;
     data.loads.unshift({ _id: lid, status: "Loaded", container: c.no, date: date, start: time, end: "", location: "", items: "", qty: "", weight: "", temp: "", seal: "", loadedBy: userName(), checkedBy: "", remarks: "",
-      vessel: v ? v.name : "", vesselId: v ? v._id : "", trailer: trailer || "", bl: null });
+      vessel: v ? v.name : "", vesselId: v ? v._id : "", ship: v ? ensureShips(v).cur : "", trailer: trailer || "", bl: null });
     if (ck && ck.seal) data.loads[0].seal = ck.seal;
   }
 
@@ -1117,6 +1180,11 @@
     if (!v) { openVessel = null; if (dlg.open) dlg.close(); return; }
     var boxes = vesselBoxes(v._id);
     $("#vm-title").textContent = v.name;
+    var S = curShip(v), prevS = v.ships.filter(function (x) { return x.id !== v.cur; }).reverse();
+    if (!document.activeElement || document.activeElement.id !== "vm-ship-label") $("#vm-ship").innerHTML =
+      '<div class="addrow" style="margin:0"><div class="field"><label>Current: Shipment ' + S.no + " (" + shipLoads(v, S.id).length + ' loaded) — order / voyage name, optional</label><input id="vm-ship-label" value="' + esc(S.label) + '" placeholder="e.g. PO 1234 / Voyage 05"></div>' +
+      '<button class="btn sm sec" type="button" id="vm-ship-save">Save name</button><button class="btn sm" type="button" id="vm-ship-rep">Report</button><button class="btn sm warn" type="button" id="vm-ship-next">Finish shipment &amp; start next</button></div>' +
+      (prevS.length ? '<div class="small" style="margin-top:8px"><b>Previous shipments:</b> ' + prevS.map(function (x) { return '<button class="btn sm sec" type="button" data-shiprep="' + x.id + '">' + esc(shipName(x)) + " · report</button>"; }).join(" ") + "</div>" : "");
     var sel = $("#vm-add-sel"), keep = sel.value;
     var free = data.containers.filter(function (c) { return !c.vessel && !activeLoad(c.no); }).map(function (c) { return c.no; });
     sel.innerHTML = '<option value="">' + (data.containers.length ? (free.length ? "— select container —" : "— no free containers —") : "— register a container first —") + "</option>" +
@@ -1140,7 +1208,7 @@
     var hq = $("#q-loading").value.toLowerCase(), hist = data.loads.filter(function (l) { return !hq || (l.container + " " + (l.vessel || "") + " " + (l.trailer || "") + " " + l.date + " " + (l.bl ? l.bl.date : "") + " " + l.status).toLowerCase().indexOf(hq) > -1; });
     $("#tb-loading").innerHTML = hist.length ? hist.map(function (l) {
       var b = l.bl, loading = l.status === "Loaded";
-      return '<tr><td class="mono"><b>' + esc(l.container) + '</b></td><td><span class="badge ' + (loading ? "b-warn" : "b-ok") + '">' + (loading ? "Loaded" : "Backloaded") + "</span></td><td>" + esc(l.vessel || "") + "</td><td class=\"mono\">" + esc(l.trailer || "") + "</td><td>" + esc(l.date) + " " + esc(l.start) + "</td><td>" +
+      return '<tr><td class="mono"><b>' + esc(l.container) + '</b></td><td><span class="badge ' + (loading ? "b-warn" : "b-ok") + '">' + (loading ? "Loaded" : "Backloaded") + "</span></td><td>" + esc(l.vessel || "") + shipTag(l) + "</td><td class=\"mono\">" + esc(l.trailer || "") + "</td><td>" + esc(l.date) + " " + esc(l.start) + "</td><td>" +
         (b ? esc(b.date) + " " + esc(b.time) : '<span class="muted">—</span>') + "</td><td>" + daysBetween(l.date, b ? b.date : todayStr()) + "</td><td>" + histPhotos(l) + "</td><td>" + histCheck(l) + "</td><td class=\"small\">" + esc(l.loadedBy) + (b && b.by && b.by !== l.loadedBy ? " / " + esc(b.by) : "") + "</td>" + delBtn("loads", l._id) + "</tr>";
     }).join("") : emptyRow(11, data.loads.length, "No movement history yet.");
   }
@@ -1281,7 +1349,7 @@
       var n = 0;
       recv = recv.filter(function (r) { if (r.tid === o.id) { rdbDel(r.id); return false; } return true; });
       (o.photos || []).forEach(function (p) {
-        var rec = { id: o.id + "|" + (p.kind || "packed") + "|" + p.box + "|" + p.ts + "|" + (p.item || ""), tid: o.id, pl: o.pl, order: o.order, vessel: o.vessel, sent: o.sent, box: p.box, cn: normCn(p.cn), kind: p.kind || "packed", item: p.item || "", ts: p.ts, by: p.by, data: "data:image/jpeg;base64," + p.data };
+        var rec = { id: o.id + "|" + (p.kind || "packed") + "|" + p.box + "|" + p.ts + "|" + (p.item || ""), tid: o.id, pl: o.pl, order: o.order, vessel: o.vessel, sent: o.sent, box: p.box, cn: normCn(p.cn), tk: p.tk || "", kind: p.kind || "packed", item: p.item || "", ts: p.ts, by: p.by, data: "data:image/jpeg;base64," + p.data };
         recv.push(rec); rdbPut(rec); n++;
       });
       recvMsg = "Downloaded " + n + " photo(s) from " + (o.pl || "packing list") + ".";
@@ -1289,7 +1357,7 @@
       .then(function () { recvBusy = false; renderReceived(); });
   }
   function normCn(x) { return String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
-  function rcLabel(r) { return "Fu Sheng · PL " + (r.pl || "?") + (r.kind === "item" ? " · " + (r.item || "Item") + " (loaded)" : " · Box " + r.box + (r.kind === "loaded" ? " (loaded)" : " (packed)")); }
+  function rcLabel(r) { return "Fu Sheng · PL " + (r.pl || "?") + (r.kind === "item" ? " · " + (r.item || "Item") + " (loaded)" : " · Box " + r.box + (r.kind === "loaded" ? " (loaded)" : " (packed)")) + (r.tk ? " · Truck " + r.tk : ""); }
   function attachReceived(r, no) {
     var al = activeLoad(no), c = boxByNo(no), v = c && c.vessel ? vesselById(c.vessel) : null;
     if (cyclePhotos(no).some(function (p) { return p.rid === r.id; })) return false;
@@ -1443,25 +1511,29 @@
     repair: function () { exportCsv("repair-requests", ["Request No.", "Date", "Container", "Issue", "Priority", "Status", "Category", "Location", "Requested By", "Assigned To", "Est. Cost", "Target"],
       data.repair.map(function (r) { return [r.reqNo, r.date, r.container, r.desc, r.priority, r.status, r.category, r.location, r.requestedBy, r.assignedTo, r.cost, r.target]; })); }
   };
-  function closeMenu() { $(".menu").removeAttribute("open"); }
+  function closeMenu() { Array.prototype.forEach.call(document.querySelectorAll(".menu"), function (m) { m.removeAttribute("open"); }); }
   $("#mExport").onclick = function () { EXPORTS[cur](); closeMenu(); };
   $("#mPrint").onclick = function () { closeMenu(); window.print(); };
   // ---------- encrypted data.json (AES-256-GCM, key from password via PBKDF2) ----------
   var sessionPw = "";
   function b64enc(buf) { var u = new Uint8Array(buf), s = "", i; for (i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
   function b64dec(str) { var s = atob(str), u = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  var KC = {}, KCn = 0;
   function deriveKey(pw, salt, iter, usage) {
-    return crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
+    var ck = pw + "|" + b64enc(salt) + "|" + iter + "|" + usage.join(",");
+    if (KC[ck]) return KC[ck];
+    if (++KCn > 12) { KC = {}; KCn = 1; }
+    return (KC[ck] = crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (km) {
       return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, usage);
-    });
+    }));
   }
   function gzipBytes(u8, mode) {
     var S = mode === "compress" ? window.CompressionStream : window.DecompressionStream;
     if (!S) return Promise.resolve(null);
     return new Response(new Blob([u8]).stream().pipeThrough(new S("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
   }
-  function encryptPayload(payload, pw) {
-    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), ITER = 600000, gz = false;
+  function encryptPayload(payload, pw, saltArg) {
+    var salt = saltArg || crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), ITER = 600000, gz = false;
     var raw = new TextEncoder().encode(JSON.stringify(payload));
     return gzipBytes(raw, "compress").then(function (z) {
       if (z) { raw = z; gz = true; }
@@ -1512,15 +1584,14 @@
   }
 
   function hasLocalData() { return !!(data.containers.length || data.loads.length || data.repair.length || data.vessels.length || data.certs.length || photos.length); }
-  function saveDataFile(forceAsk) {
-    var getPw = (!forceAsk && sessionPw) ? Promise.resolve(sessionPw) : askPassword("Set a password for data.json", true);
-    return getPw.then(function (pw) {
+  function saveDataFile() {
+    if (!isAdmin()) { toast("Only the administrator can make a backup"); return Promise.resolve(); }
+    return askPassword("Set a password for this backup — you will need it to restore", true).then(function (pw) {
       if (!pw) return;
       toast("Encrypting…");
       return encryptPayload({ app: "container-records", savedAt: new Date().toISOString(), data: data, photos: photos }, pw).then(function (file) {
-        sessionPw = pw;
-        download(JSON.stringify(file), "data.json", "application/json");
-        toast("data.json saved (encrypted)");
+        download(JSON.stringify(file), "container-records-backup-" + todayStr() + ".json", "application/json");
+        toast("Backup saved (encrypted with your password)");
       });
     }).catch(function () { toast("Could not save — this browser does not support encryption"); });
   }
@@ -1528,20 +1599,22 @@
     var d = p && p.data ? p.data : p;
     if (!d || !Array.isArray(d.containers) || !Array.isArray(d.loads)) throw new Error("bad");
     var ph = p && p.photos ? p.photos : d._photos; delete d._photos;
-    data = d; ["containers", "certs", "movement", "loads", "repair", "vessels", "archives", "photoStubs", "checks"].forEach(function (k) { if (!Array.isArray(data[k])) data[k] = []; });
+    var keepUsers = data && data.users && data.users.length ? data.users : null;   // a restore never changes the accounts of a device that already has them
+    data = d; DATA_ARRAYS.forEach(function (k) { if (!Array.isArray(data[k])) data[k] = []; });
+    if (keepUsers) data.users = keepUsers;
     if (Array.isArray(ph)) pdbReplace(ph); else if (replacePhotos) pdbReplace([]);
-    save(); renderAll();
+    save(); renderAll(); if (typeof authRefresh === "function") authRefresh();
   }
   // returns "loaded" | "cancel" | "failed"
   function openDataFile(file, title) {
     if (file && file.format === "encrypted-data") {
-      if (!file.salt || !file.iv || !file.data || !(file.iterations >= 100000 && file.iterations <= 5000000)) { toast("This data.json is damaged"); return Promise.resolve("failed"); }
-      return askPassword(title || "Enter the password for data.json", false).then(function (pw) {
+      if (!file.salt || !file.iv || !file.data || !(file.iterations >= 100000 && file.iterations <= 5000000)) { toast("This backup file is damaged"); return Promise.resolve("failed"); }
+      return askPassword(title || "Enter the backup password", false).then(function (pw) {
         if (!pw) return "cancel";
         toast("Decrypting…");
         return decryptPayload(file, pw).then(function (payload) {
-          if (hasLocalData() && !confirm("Replace all records and photos on this device with the contents of data.json?")) return "cancel";
-          applyPayload(payload, true); sessionPw = pw; toast("data.json loaded"); return "loaded";
+          if (hasLocalData() && !confirm("Replace all records and photos on this device with the contents of this backup?")) return "cancel";
+          applyPayload(payload, true); sessionPw = pw; toast("Backup restored"); return "loaded";
         }, function () { toast("Wrong password, or the file is damaged"); return "failed"; });
       });
     }
@@ -1549,32 +1622,17 @@
       if (hasLocalData() && !confirm("Replace all records on this device with this backup?")) return Promise.resolve("cancel");
       applyPayload(file, false); toast("Backup loaded"); return Promise.resolve("loaded");
     }
-    toast("This is not a Container Records data file"); return Promise.resolve("failed");
+    toast("This is not a Container Records backup file"); return Promise.resolve("failed");
   }
-  function fetchSiteData(manual) {
-    if (location.protocol.indexOf("http") !== 0) { if (manual) toast("Open the app from its website address to load data.json from the website"); return; }
-    fetch("data.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (file) {
-      if (!file || file.format !== "encrypted-data") throw 0;
-      return openDataFile(file, "data.json found on the website — enter its password").then(function (r) {
-        if (!manual && r === "cancel") { try { sessionStorage.setItem("containerRecords.skipSite", "1"); } catch (e) {} }
-      });
-    }).catch(function () { if (manual) toast("No data.json found on the website, or you are offline"); });
-  }
-  function startupSiteCheck() {
-    try { if (sessionStorage.getItem("containerRecords.skipSite")) return; } catch (e) {}
-    if (!hasLocalData()) fetchSiteData(false);
-  }
-
-  $("#mSave").onclick = function () { closeMenu(); saveDataFile(false); };
-  $("#mPw").onclick = function () { closeMenu(); saveDataFile(true); };
+  $("#mSave").onclick = function () { closeMenu(); saveDataFile(); };
   $("#mOpen").onclick = function () { closeMenu(); $("#restoreFile").click(); };
   $("#restoreFile").onchange = function (e) {
     var file = e.target.files[0]; if (!file) return;
     var rd = new FileReader();
-    rd.onload = function () { var j; try { j = JSON.parse(rd.result); } catch (err) { toast("That file is not a valid data.json"); return; } openDataFile(j); };
+    rd.onload = function () { var j; try { j = JSON.parse(rd.result); } catch (err) { toast("That file is not a valid backup"); return; } openDataFile(j); };
     rd.readAsText(file); e.target.value = "";
   };
-  // ---------- GitHub sync: pushes / pulls the encrypted data.json through the GitHub API ----------
+  // ---------- cloud sync settings ----------
   var GH_KEY = "containerRecords.gh";
   function ghDefaults() {
     var c = { repo: "", branch: "main", path: "data.json", token: "", sha: "" };
@@ -1600,18 +1658,18 @@
   }
   function ghUrl(c, path) { return "https://api.github.com/repos/" + c.repo + "/contents/" + (path ? encodeURIComponent(path) : ""); }
   function ghMsg(status) {
-    if (status === 401) return "GitHub rejected the token — check it in GitHub sync settings";
-    if (status === 403) return "GitHub refused access (token permission, or too many requests)";
-    if (status === 404) return "Repository or branch not found, or the token cannot reach it";
-    if (status === 409 || status === 422) return "data.json changed on GitHub meanwhile — pull, then push again";
-    return "GitHub error " + status;
+    if (status === 401) return "The access token was rejected — check it in Cloud sync settings";
+    if (status === 403) return "Access refused (token permission, or too many requests)";
+    if (status === 404) return "Sync repository or branch not found, or the token cannot reach it";
+    if (status === 409 || status === 422) return "The shared copy changed meanwhile — it will retry";
+    return "Cloud sync error " + status;
   }
   function ghCatch(e) {
     if (e && e.status) toast(ghMsg(e.status));
-    else if (e instanceof TypeError) toast("Could not reach GitHub — check the internet connection");
+    else if (e instanceof TypeError) toast("Could not reach the cloud — check the internet connection");
     else toast("Could not finish: " + ((e && e.message) || "unknown error"));
   }
-  // looks up the current data.json in the repository root (works for any file size)
+  // looks up the current synced file in the repository root (works for any file size)
   function ghRemote(c) {
     return fetch(ghUrl(c, "") + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c), cache: "no-store" }).then(function (r) {
       if (!r.ok) return Promise.reject({ status: r.status });
@@ -1622,95 +1680,332 @@
     });
   }
 
-  function ghPush() {
-    var c = ghLoad();
-    if (!c.repo || !c.token) { toast("Enter the repository and a GitHub token first"); openGhDialog(); return; }
-    var getPw = sessionPw ? Promise.resolve(sessionPw) : askPassword("Set a password for data.json", true);
-    return getPw.then(function (pw) {
-      if (!pw) return;
-      toast("Checking GitHub…");
-      return ghRemote(c).then(function (rm) {
-        if (rm.sha && rm.sha !== c.sha && !confirm("GitHub already has a data.json that this device has not loaded yet (it may come from another device).\n\nOverwrite it with the data on this device?")) return;
-        toast("Encrypting…");
-        return encryptPayload({ app: "container-records", savedAt: new Date().toISOString(), data: data, photos: photos }, pw).then(function (file) {
-          sessionPw = pw;
-          toast("Uploading to GitHub…");
-          var body = { message: "Update " + c.path + " " + todayStr() + " " + nowStr(), content: b64enc(new TextEncoder().encode(JSON.stringify(file))), branch: c.branch };
-          if (rm.sha) body.sha = rm.sha;
-          return fetch(ghUrl(c, c.path), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, ghHeaders(c)), body: JSON.stringify(body) }).then(function (r) {
-            if (!r.ok) return Promise.reject({ status: r.status });
-            return r.json();
-          }).then(function (j) {
-            c.sha = j && j.content ? j.content.sha : ""; ghStore(c);
-            toast("Pushed to GitHub at " + nowStr());
-          });
-        });
-      });
-    }).catch(ghCatch);
-  }
-  function ghPull() {
-    var c = ghLoad();
-    if (!c.repo) { toast("Enter the repository first"); openGhDialog(); return; }
-    toast("Checking GitHub…");
-    return ghRemote(c).then(function (rm) {
-      if (rm.missing) { toast("There is no " + c.path + " on GitHub yet — push first"); return; }
-      return fetch(ghUrl(c, c.path) + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c, true), cache: "no-store" }).then(function (r) {
-        if (!r.ok) return Promise.reject({ status: r.status });
-        return r.text();
-      }).then(function (text) {
-        var file; try { file = JSON.parse(text); } catch (e) { toast("The file on GitHub is not a valid data.json"); return; }
-        return openDataFile(file, "Enter the password for the data.json on GitHub").then(function (res) { if (res === "loaded") { c.sha = rm.sha; ghStore(c); } });
-      });
-    }).catch(ghCatch);
-  }
 
   function buildGhDialog() {
     var d = document.createElement("dialog"); d.id = "dlg-gh";
-    d.innerHTML = '<form id="form-gh" autocomplete="off"><h3>GitHub sync</h3>' +
-      fld("repo", "Repository (owner/name)", "text", { req: 1, ph: "your-name/container-records" }) + fld("branch", "Branch", "text", { req: 1 }) + fld("path", "File name", "text", { req: 1 }) +
-      fld("token", "GitHub token (Contents: read & write)", "password", {}) +
+    d.innerHTML = '<form id="form-gh" autocomplete="off"><h3>Cloud sync</h3><p class="hint small">Keeps all your devices up to date by itself. Everything is encrypted with the sync password before it leaves this device.</p>' +
+      fld("repo", "Sync repository (owner/name)", "text", { req: 1, ph: "your-name/container-records" }) + fld("token", "Access token (Contents: read & write)", "password", {}) + fld("spw", "Sync password (8+ characters)", "password", {}) +
+      '<details style="margin:8px 0"><summary class="small muted" style="cursor:pointer">Advanced</summary>' + fld("branch", "Branch", "text", { req: 1 }) + fld("path", "File name", "text", { req: 1 }) + "</details>" +
       '<div id="gh-err" class="pwerr"></div>' +
-      '<div class="submit"><button class="btn" type="submit">Save &amp; test</button><button class="btn sec" type="button" id="gh-off">Disconnect</button><button class="btn sec" type="button" data-close="dlg-gh">Cancel</button></div></form>';
+      '<div class="submit"><button class="btn" type="submit">Save &amp; connect</button><button class="btn sec" type="button" id="gh-off">Disconnect</button><button class="btn sec" type="button" data-close="dlg-gh">Cancel</button></div></form>';
     document.body.appendChild(d);
-    $("#form-gh").addEventListener("submit", function (e) {
+    $("#form-gh").addEventListener("submit", async function (e) {
       e.preventDefault();
-      var f = this, old = ghLoad(), c = { repo: val(f, "repo"), branch: val(f, "branch") || "main", path: val(f, "path") || "data.json", token: val(f, "token") || old.token, sha: "" };
-      var err = $("#gh-err"); err.textContent = "";
+      var f = this, old = ghLoad(), oldPw = syncPw(), err = $("#gh-err");
+      var c = { repo: val(f, "repo"), branch: val(f, "branch") || "main", path: val(f, "path") || "data.json", token: val(f, "token") || old.token, sha: "" };
+      var pw = f.elements.spw.value || oldPw; err.textContent = "";
       if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) { err.textContent = "Write the repository as owner/name, for example your-name/container-records."; return; }
       if (c.path.indexOf("/") > -1) { err.textContent = "The file must be in the top folder of the repository (no / in the name)."; return; }
+      if (!c.token) { err.textContent = "Paste the access token."; return; }
+      if (pw.length < 8) { err.textContent = "The sync password needs at least 8 characters."; return; }
+      if (oldPw && pw !== oldPw && !confirm("Change the sync password?\n\nEvery other device must then enter the new password in its Cloud sync settings.")) return;
       if (c.repo === old.repo && c.branch === old.branch && c.path === old.path) c.sha = old.sha;
-      err.textContent = "Testing…";
-      ghRemote(c).then(function () { ghStore(c); $("#dlg-gh").close(); toast("Connected to " + c.repo); }).catch(function (x) { err.textContent = x && x.status ? ghMsg(x.status) : "Could not reach GitHub — check the internet connection"; });
+      SY.migrate = oldPw && pw !== oldPw ? oldPw : "";
+      ghStore(c); lsSet(SYNC_PW_KEY, pw); SY.halt = false; SY.etag = ""; SY.salt = null; SY.backoff = 0;
+      err.textContent = "Connecting…";
+      await syncRun(true);
+      if (SY.err) { err.textContent = SY.err; return; }
+      $("#dlg-gh").close(); toast("Cloud sync is on — changes now refresh by themselves");
     });
-    $("#gh-off").onclick = function () { var c = ghLoad(); c.token = ""; c.sha = ""; ghStore(c); $("#dlg-gh").close(); toast("GitHub token removed from this device"); };
+    $("#gh-off").onclick = function () { var c = ghLoad(); c.token = ""; c.sha = ""; ghStore(c); try { localStorage.removeItem(SYNC_PW_KEY); } catch (e) {} $("#dlg-gh").close(); setSync("off"); toast("Cloud sync turned off on this device"); };
   }
   function openGhDialog() {
     var c = ghLoad(), f = $("#form-gh");
-    f.elements.repo.value = c.repo; f.elements.branch.value = c.branch; f.elements.path.value = c.path; f.elements.token.value = "";
-    f.elements.token.placeholder = c.token ? "Saved on this device — leave blank to keep" : "Paste your token";
+    f.elements.repo.value = c.repo; f.elements.branch.value = c.branch; f.elements.path.value = c.path; f.elements.token.value = ""; f.elements.spw.value = "";
+    f.elements.token.placeholder = c.token ? "Saved on this device — leave blank to keep" : "Paste the access token";
+    f.elements.spw.placeholder = syncPw() ? "Saved on this device — leave blank to keep" : "Choose or enter the sync password";
     $("#gh-err").textContent = "";
     $("#dlg-gh").showModal();
   }
 
-  $("#mGhPush").onclick = function () { closeMenu(); ghPush(); };
-  $("#mGhPull").onclick = function () { closeMenu(); ghPull(); };
+  // ---------- cloud sync: changes are merged and refreshed automatically (every 3 seconds while the app is open) ----------
+  var SYNC_PW_KEY = "containerRecords.syncPw", BASE_KEY = "containerRecords.syncBase", UP_KEY = "containerRecords.upPh", DEL_KEY = "containerRecords.delPh";
+  var SY = { busy: false, err: "", halt: false, etag: "", salt: null, last: "", backoff: 0, ready: false, snap: {}, migrate: "" };
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function syncPw() { return lsGet(SYNC_PW_KEY, ""); }
+  function syncOn() { var c = ghLoad(); return !!(c.repo && c.token && syncPw()); }
+  function getSet(k) { var o = {}; try { JSON.parse(lsGet(k, "[]")).forEach(function (x) { o[x] = 1; }); } catch (e) {} return o; }
+  function putSet(k, o) { lsSet(k, JSON.stringify(Object.keys(o))); }
+  function noteDel(id) { var o = getSet(DEL_KEY); o[id] = 1; putSet(DEL_KEY, o); }
+  function keyOf(r) { return (r && (r._id || r.id || r.no)) || JSON.stringify(r); }
+  function stable(v) {
+    if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]); }).join(",") + "}";
+    return v === undefined ? "null" : JSON.stringify(v);
+  }
+  function canon(d) {
+    var o = {};
+    Object.keys(d).forEach(function (k) { var v = d[k]; o[k] = Array.isArray(v) ? v.slice().sort(function (a, b) { var x = keyOf(a), y = keyOf(b); return x < y ? -1 : x > y ? 1 : 0; }) : v; });
+    return stable(o);
+  }
+  function normData(d) { d = d && typeof d === "object" ? d : {}; DATA_ARRAYS.forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; }); return d; }
+  function mergeArr(b, l, r) {
+    function map(a) { var m = {}; a.forEach(function (x) { m[keyOf(x)] = x; }); return m; }
+    var B = map(b), L = map(l), R = map(r), out = [], seen = {}, J = stable;
+    r.forEach(function (x) { var k = keyOf(x); if (!(k in L) && !(k in B)) { out.push(x); seen[k] = 1; } });      // new elsewhere
+    l.forEach(function (x) {
+      var k = keyOf(x); seen[k] = 1;
+      if (k in R) { out.push(k in B ? (J(x) !== J(B[k]) ? x : R[k]) : x); }                                    // changed here wins, else take theirs
+      else if (k in B) { if (J(x) !== J(B[k])) out.push(x); }                                                  // deleted elsewhere (unless edited here)
+      else out.push(x);                                                                                        // new here
+    });
+    r.forEach(function (x) { var k = keyOf(x); if (seen[k]) return; if (k in B && J(x) !== J(B[k])) out.push(x); }); // deleted here (unless edited there)
+    return out;
+  }
+  function merge3(base, L, R) {
+    base = base || {}; var out = {}, keys = {}; [base, L, R].forEach(function (o) { Object.keys(o).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var b = base[k], l = L[k], r = R[k];
+      if (Array.isArray(l) || Array.isArray(r)) out[k] = mergeArr(Array.isArray(b) ? b : [], Array.isArray(l) ? l : [], Array.isArray(r) ? r : []);
+      else out[k] = stable(l) !== stable(b) ? l : r;
+    });
+    return out;
+  }
+  function photoMetaOf(p) { return { id: p.id, container: p.container, loadId: p.loadId || "", late: !!p.late, date: p.date, time: p.time, vessel: p.vessel || "", by: p.by || "", src: p.src || "", rid: p.rid || "" }; }
+  function refreshPhotoMeta() {
+    var del = getSet(DEL_KEY), have = {}, meta = [], base = null;
+    try { base = JSON.parse(lsGet(BASE_KEY, "null")); } catch (e) {}
+    SY.snap = {};
+    photos.forEach(function (p) { have[p.id] = 1; SY.snap[p.id] = 1; meta.push(photoMetaOf(p)); });
+    ((base && base.photoMeta) || []).forEach(function (m) { if (!have[m.id] && !del[m.id]) meta.push(m); });   // photos still to be downloaded
+    meta.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+    data.photoMeta = meta;
+  }
+  function setSync(state, msg) {
+    var m = $("#syncMsg"), b = $("#syncBtn"); if (!m) return;
+    var on = syncOn();
+    m.className = "syncmsg " + (state === "err" ? "bad" : "");
+    m.textContent = !on ? "" : state === "busy" ? "⟳ Syncing…" : state === "offline" ? "Offline" : state === "err" ? "⚠ " + msg : "✓ Synced " + (SY.last || "");
+    b.title = on ? "Refresh now (also refreshes by itself every few seconds)" : "Cloud sync is not set up";
+  }
+  async function putFile(c, path, obj, sha, msg) {
+    var body = { message: msg, content: b64enc(new TextEncoder().encode(JSON.stringify(obj))), branch: c.branch }; if (sha) body.sha = sha;
+    return fetch(ghUrl(c, path), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, ghHeaders(c)), body: JSON.stringify(body) });
+  }
+  async function syncOnce(c, pw, noEtag) {
+    var hd = ghHeaders(c); if (!noEtag && SY.etag) hd["If-None-Match"] = SY.etag;
+    var r = await fetch(ghUrl(c, "") + "?ref=" + encodeURIComponent(c.branch), { headers: hd, cache: "no-store" });
+    var rsha = c.sha || "", changed = false;
+    if (r.status !== 304) {
+      if (!r.ok) throw { status: r.status };
+      SY.etag = r.headers.get("ETag") || "";
+      var list = await r.json(), f = Array.isArray(list) ? list.filter(function (x) { return x.name === c.path && x.type === "file"; })[0] : null;
+      rsha = f ? f.sha : ""; changed = rsha !== (c.sha || "");
+    }
+    refreshPhotoMeta();
+    var localC = canon(data), baseC = lsGet(BASE_KEY, ""), dirty = localC !== baseC;
+    if (!changed && !dirty && !SY.migrate) return false;
+    var R = null, legacy = null;
+    if (changed && rsha) {
+      var rr = await fetch(ghUrl(c, c.path) + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c, true), cache: "no-store" });
+      if (!rr.ok) throw { status: rr.status };
+      var file = JSON.parse(await rr.text()), payload;
+      try { payload = await decryptPayload(file, pw); } catch (e1) {
+        if (SY.migrate) { try { payload = await decryptPayload(file, SY.migrate); } catch (e2) { throw { wrongpw: true }; } } else throw { wrongpw: true };
+      }
+      SY.salt = SY.migrate ? null : file.salt;
+      R = normData(payload && payload.data ? payload.data : payload); legacy = payload && Array.isArray(payload.photos) ? payload.photos : null;
+    }
+    var base = null; try { base = baseC ? JSON.parse(baseC) : null; } catch (e) {}
+    var M = R ? merge3(base, data, R) : data;
+    if (canon(data) !== localC) return true;                                   // edited while we were reading: try again
+    M = normData(M); if (!M.users.length && data.users.length) M.users = data.users;
+    var needPush = (!R && dirty) || (R && canon(M) !== canon(R)) || !!SY.migrate;
+    applyMerged(M, legacy);
+    if (needPush) {
+      var file2 = await encryptPayload({ app: "container-records", savedAt: new Date().toISOString(), data: M }, pw, SY.salt ? b64dec(SY.salt) : null);
+      if (!SY.salt) SY.salt = file2.salt;
+      var pr = await putFile(c, c.path, file2, rsha, "Sync");
+      if (pr.status === 409 || pr.status === 422) { SY.etag = ""; return true; }
+      if (!pr.ok) throw { status: pr.status };
+      rsha = (await pr.json()).content.sha; SY.etag = ""; SY.migrate = "";
+    }
+    c.sha = rsha; ghStore(c); lsSet(BASE_KEY, canon(M));
+    var keep = {}, del = getSet(DEL_KEY); (M.photoMeta || []).forEach(function (m) { if (del[m.id]) keep[m.id] = 1; }); putSet(DEL_KEY, keep);
+    return false;
+  }
+  function applyMerged(M, legacy) {
+    var ids = {}; (M.photoMeta || []).forEach(function (m) { ids[m.id] = m; });
+    var gone = photos.filter(function (p) { return SY.snap[p.id] && !ids[p.id]; });
+    if (gone.length) { photos = photos.filter(function (p) { return !(SY.snap[p.id] && !ids[p.id]); }); gone.forEach(function (p) { pdbDel(p.id); }); }
+    photos.forEach(function (p) {                                                  // details changed on another device
+      var m = ids[p.id]; if (!m) return; var ch = false;
+      ["container", "loadId", "late", "date", "time", "vessel", "by", "src", "rid"].forEach(function (k) { if ((p[k] || "") !== (m[k] || "") && !(k === "late" && !!p.late === !!m.late)) { p[k] = m[k]; ch = true; } });
+      if (ch) pdbPut(p);
+    });
+    if (legacy) legacy.forEach(function (p) { if (p && p.id && !photos.some(function (x) { return x.id === p.id; })) { photos.push(p); pdbPut(p); } });
+    data = M; save(); renderAll(); authRefresh();
+  }
+  async function photoSync(c, pw) {
+    var up = getSet(UP_KEY), n = 0, i, p;
+    for (i = 0; i < photos.length && n < 3; i++) {
+      p = photos[i]; if (up[p.id]) continue;
+      var pr = await putFile(c, "ph/" + p.id + ".json", await encryptPayload(p, pw, SY.salt ? b64dec(SY.salt) : null), "", "Photo");
+      if (pr.ok || pr.status === 422) { up[p.id] = 1; n++; } else throw { status: pr.status };
+    }
+    putSet(UP_KEY, up);
+    var have = {}, del = getSet(DEL_KEY), got = 0; photos.forEach(function (x) { have[x.id] = 1; });
+    var need = (data.photoMeta || []).filter(function (m) { return !have[m.id] && !del[m.id]; });
+    for (i = 0; i < need.length && got < 3; i++) {
+      var r = await fetch(ghUrl(c, "ph/" + need[i].id + ".json") + "?ref=" + encodeURIComponent(c.branch), { headers: ghHeaders(c, true), cache: "no-store" });
+      if (r.status === 404) continue; if (!r.ok) throw { status: r.status };
+      var rec = await decryptPayload(JSON.parse(await r.text()), pw);
+      if (!photos.some(function (x) { return x.id === rec.id; })) { photos.push(rec); pdbPut(rec); up[rec.id] = 1; got++; }
+    }
+    if (got) { putSet(UP_KEY, up); renderAll(); refreshEstimate(); }
+  }
+  async function syncRun(force) {
+    var c = ghLoad(), pw = syncPw();
+    if (!c.repo || !c.token || !pw) { setSync("off"); return; }
+    if (SY.busy || !SY.ready) return;
+    if (!force && (SY.halt || Date.now() < SY.backoff)) return;
+    if (!navigator.onLine) { setSync("offline"); return; }
+    SY.busy = true; SY.err = ""; if (force) setSync("busy");
+    try {
+      for (var a = 0; a < 3; a++) if (!(await syncOnce(c, pw, force || a > 0))) break;
+      await photoSync(c, pw);
+      SY.last = nowStr(); SY.halt = false; setSync("ok");
+    } catch (e) {
+      SY.err = e && e.wrongpw ? "Wrong sync password — enter the current one in Cloud sync settings" : e && e.status ? ghMsg(e.status) : e instanceof TypeError ? "No internet connection" : "Sync problem: " + ((e && e.message) || "unknown");
+      if (e && (e.wrongpw || e.status === 401 || e.status === 404)) SY.halt = true; else SY.backoff = Date.now() + 15000;
+      setSync("err", SY.err);
+    }
+    SY.busy = false;
+  }
+  setInterval(function () { if (!document.hidden) syncRun(false); }, 3000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) syncRun(false); });
+  window.addEventListener("online", function () { SY.backoff = 0; syncRun(true); });
+  $("#syncBtn").onclick = function () {
+    if (!syncOn()) { if (isAdmin()) openGhDialog(); else toast("Cloud sync is not set up on this device — ask the administrator"); return; }
+    SY.halt = false; SY.etag = ""; syncRun(true).then(function () { toast(SY.err ? "⚠ " + SY.err : "Up to date"); });
+  };
+
   $("#mGhSet").onclick = function () { closeMenu(); openGhDialog(); };
 
   document.addEventListener("click", function (e) { if (!e.target.closest(".menu")) closeMenu(); });
 
+
+  // ---------- accounts: the first account is the administrator; only the administrator can create others ----------
+  var SESS_KEY = "containerRecords.session", AUTH_ITER = 150000, authMode = "";
+  function userById(id) { id = String(id || "").trim().toLowerCase(); return data.users.filter(function (u) { return u.id === id; })[0]; }
+  function isAdmin() { return !!(curUser && curUser.role === "admin"); }
+  function activeAdmins() { return data.users.filter(function (u) { return u.role === "admin" && u.active !== false; }); }
+  async function hashPw(pw, saltB64) {
+    var km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    return b64enc(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64dec(saltB64), iterations: AUTH_ITER, hash: "SHA-256" }, km, 256));
+  }
+  async function makeUser(id, name, pw, role) {
+    var salt = b64enc(crypto.getRandomValues(new Uint8Array(16)));
+    return { id: String(id).trim().toLowerCase(), name: String(name).trim(), role: role, active: true, salt: salt, hash: await hashPw(pw, salt), created: todayStr() };
+  }
+  function goodId(id) { return /^[a-z0-9._-]{3,30}$/i.test(id); }
+  function saveSession(u) { try { localStorage.setItem(SESS_KEY, JSON.stringify({ id: u.id, hv: u.hash.slice(0, 10), t: Date.now() })); } catch (e) {} }
+  function readSession() { try { var s = JSON.parse(localStorage.getItem(SESS_KEY)); return s && Date.now() - s.t < 30 * 86400000 ? s : null; } catch (e) { return null; } }
+  function setUser(u) {
+    curUser = u; saveSession(u);
+    $("#auth").classList.add("hidden"); document.body.classList.remove("locked"); authMode = "";
+    $("#userSum").textContent = "👤 " + u.name; applyRole(); renderAll();
+  }
+  function logout() {
+    try { localStorage.removeItem(SESS_KEY); } catch (e) {}
+    curUser = null; document.querySelectorAll("dialog[open]").forEach(function (d) { d.close(); }); showAuth("login");
+  }
+  function applyRole() {
+    var adm = isAdmin();
+    Array.prototype.forEach.call(document.querySelectorAll(".admin"), function (b) { b.classList.toggle("hidden", !adm); });
+    var tb = tabsEl.querySelector('[data-id="users"]'); if (tb) tb.classList.toggle("hidden", !adm);
+    if (!adm && cur === "users") activate("summary");
+    renderUsers();
+  }
+  function showAuth(mode) {
+    authMode = mode; var el = $("#auth"); el.classList.remove("hidden"); document.body.classList.add("locked");
+    var alt = '<div class="alt">' + (mode === "setup" ? "Already set up on another device? " : "") + '<button class="linkbtn" type="button" id="au-sync">Connect cloud sync</button> · <button class="linkbtn" type="button" id="au-restore">Restore a backup</button></div>';
+    el.innerHTML = mode === "setup"
+      ? '<div class="box"><h2>Welcome</h2><p class="muted">Create the administrator account. You can add other users afterwards — they can only sign in with the ID and password you give them.</p><form id="f-setup" autocomplete="off">' +
+        fld("name", "Your name", "text", { req: 1 }) + fld("id", "Login ID", "text", { req: 1, ph: "e.g. elvis" }) + fld("pw", "Password (8+ characters)", "password", { req: 1 }) + fld("pw2", "Confirm password", "password", { req: 1 }) +
+        '<div class="pwerr" id="au-err"></div><div class="submit"><button class="btn" type="submit">Create admin &amp; start</button></div></form>' + alt + "</div>"
+      : '<div class="box"><h2>Container Records</h2><p class="muted">Sign in with the ID and password from your administrator.</p><form id="f-login" autocomplete="off">' +
+        fld("id", "Login ID", "text", { req: 1 }) + fld("pw", "Password", "password", { req: 1 }) +
+        '<div class="pwerr" id="au-err"></div><div class="submit"><button class="btn" type="submit">Sign in</button></div></form>' + alt + "</div>";
+    var f = $("#f-setup") || $("#f-login");
+    if (f && f.elements.id && mode === "login") f.elements.id.focus();
+    $("#au-sync").onclick = function () { openGhDialog(); };
+    $("#au-restore").onclick = function () { $("#restoreFile").click(); };
+    if (mode === "setup") f.addEventListener("submit", async function (e) {
+      e.preventDefault(); var err = $("#au-err"), id = val(f, "id"), pw = f.elements.pw.value;
+      if (!goodId(id)) { err.textContent = "The login ID needs 3–30 letters or numbers (no spaces)."; return; }
+      if (pw.length < 8) { err.textContent = "Use at least 8 characters for the password."; return; }
+      if (pw !== f.elements.pw2.value) { err.textContent = "The two passwords do not match."; return; }
+      if (data.users.length) { showAuth("login"); return; }
+      var u = await makeUser(id, val(f, "name"), pw, "admin"); data.users.push(u); save(); setUser(u); toast("Welcome, " + u.name);
+    });
+    else f.addEventListener("submit", async function (e) {
+      e.preventDefault(); var err = $("#au-err"), u = userById(val(f, "id"));
+      var ok = u && u.active !== false && (await hashPw(f.elements.pw.value, u.salt)) === u.hash;
+      if (!ok) { err.textContent = u && u.active === false ? "This account has been switched off. Ask the administrator." : "Wrong ID or password."; f.elements.pw.value = ""; return; }
+      setUser(u);
+    });
+  }
+  function authInit() {
+    if (!data.users.length) { showAuth("setup"); return; }
+    var s = readSession(), u = s && userById(s.id);
+    if (u && u.active !== false && u.hash.slice(0, 10) === s.hv) { setUser(u); return; }
+    showAuth("login");
+  }
+  // called after the cloud copy was merged: accounts may have arrived, changed or been removed
+  function authRefresh() {
+    if (curUser) {
+      var u = userById(curUser.id);
+      if (!u || u.active === false || u.hash !== curUser.hash) { toast("Your account was changed — please sign in again"); logout(); }
+      else { curUser = u; $("#userSum").textContent = "👤 " + u.name; applyRole(); }
+    } else if (authMode === "setup" && data.users.length) showAuth("login");
+  }
+  function renderUsers() {
+    var el = $("#sec-users"); if (!el) return;
+    if (!isAdmin()) { el.innerHTML = ""; return; }
+    el.innerHTML = '<div class="card"><h2>Add a user</h2><form id="f-newuser" autocomplete="off"><div class="grid">' + fld("name", "Name", "text", { req: 1 }) + fld("id", "Login ID", "text", { req: 1 }) + fld("pw", "Password (8+ characters)", "password", { req: 1 }) +
+      fld("role", "Role", "select", { options: ["User", "Admin"] }) + '</div><div class="pwerr" id="nu-err"></div><div class="submit"><button class="btn" type="submit">Add user</button></div></form>' +
+      '<p class="hint small">A normal user can record and view everything but cannot open this page, make backups or change cloud settings. Give each person their own ID and password.</p></div>' +
+      '<div class="card"><h2>Users</h2><div class="tablewrap"><table><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' + data.users.map(function (u) {
+        var me = curUser && u.id === curUser.id;
+        return "<tr><td>" + esc(u.name) + (me ? ' <span class="badge b-info">you</span>' : "") + "</td><td class=\"mono\">" + esc(u.id) + "</td><td>" + (u.role === "admin" ? "Admin" : "User") + "</td><td>" + (u.active === false ? '<span class="badge b-bad">Off</span>' : '<span class="badge b-ok">Active</span>') + "</td><td>" +
+          '<button class="btn sm sec" type="button" data-upw="' + esc(u.id) + '">Reset password</button> ' + (me ? "" : '<button class="btn sm sec" type="button" data-uoff="' + esc(u.id) + '">' + (u.active === false ? "Switch on" : "Switch off") + '</button> <button class="del" type="button" title="Delete user" data-udel="' + esc(u.id) + '">✕</button>') + "</td></tr>";
+      }).join("") + "</tbody></table></div></div>";
+    $("#f-newuser").addEventListener("submit", async function (e) {
+      e.preventDefault(); var f = this, err = $("#nu-err"), id = val(f, "id");
+      if (!goodId(id)) { err.textContent = "The login ID needs 3–30 letters or numbers (no spaces)."; return; }
+      if (userById(id)) { err.textContent = "That login ID is already used."; return; }
+      if (f.elements.pw.value.length < 8) { err.textContent = "Use at least 8 characters for the password."; return; }
+      var u = await makeUser(id, val(f, "name"), f.elements.pw.value, f.elements.role.value === "Admin" ? "admin" : "user");
+      data.users.push(u); save(); renderUsers(); toast("User " + u.name + " added — give them the ID and password");
+    });
+    el.onclick = async function (e) {
+      var t = e.target.closest("button"); if (!t || !isAdmin()) return;
+      var u = userById(t.dataset.upw || t.dataset.uoff || t.dataset.udel); if (!u) return;
+      if (t.dataset.upw) { var pw = await askPassword("New password for " + u.name, true); if (!pw) return; u.salt = b64enc(crypto.getRandomValues(new Uint8Array(16))); u.hash = await hashPw(pw, u.salt); save(); renderUsers(); toast("Password changed for " + u.name); if (curUser && u.id === curUser.id) { curUser = u; saveSession(u); } }
+      else if (t.dataset.uoff) { if (u.active !== false && u.role === "admin" && activeAdmins().length < 2) { toast("There must be at least one active admin"); return; } u.active = u.active === false; save(); renderUsers(); }
+      else if (t.dataset.udel) { if (u.role === "admin" && u.active !== false && activeAdmins().length < 2) { toast("There must be at least one active admin"); return; } if (!confirm("Delete " + u.name + "? Their past records stay, but they can no longer sign in.")) return; data.users = data.users.filter(function (x) { return x !== u; }); save(); renderUsers(); }
+    };
+  }
+  $("#mMyPw").onclick = async function () {
+    closeMenu(); if (!curUser) return; var pw = await askPassword("New password for " + curUser.name, true); if (!pw) return;
+    var u = userById(curUser.id); u.salt = b64enc(crypto.getRandomValues(new Uint8Array(16))); u.hash = await hashPw(pw, u.salt); curUser = u; saveSession(u); save(); toast("Your password was changed");
+  };
+  $("#mLogout").onclick = function () { closeMenu(); logout(); };
+
   // ---------- init ----------
-  try { $("#userName").value = localStorage.getItem(USER_KEY) || ""; } catch (e) {}
-  $("#userName").addEventListener("input", function () { try { localStorage.setItem(USER_KEY, this.value); } catch (e) {} });
   buildSummary(); buildRegister(); buildLoading(); buildRepair(); buildPhotoDialogs(); buildPwDialog(); buildGhDialog(); buildStoreDialog(); buildReportDialog(); buildCheckDialog(); buildContainerEdit(); buildReceived();
   renderAll(); renderReceived();
   rdbOpen(function () { renderReceived(); });
   pdbOpen(function () {
-    if (!pdb) { toast("This browser cannot store photos — they will be lost when the page is closed"); startupSiteCheck(); return; }
-    pdbAll(function (list) { photos = list; renderAll(); refreshEstimate(); startupSiteCheck(); });
+    if (!pdb) { toast("This browser cannot store photos — they will be lost when the page is closed"); SY.ready = true; syncRun(true); return; }
+    pdbAll(function (list) { photos = list; renderAll(); refreshEstimate(); SY.ready = true; syncRun(true); });
   });
   var first = "summary";
   try { first = sessionStorage.getItem("containerRecords.tab") || first; } catch (e) {}
   activate(TABS.some(function (t) { return t[0] === first; }) ? first : "summary");
+  authInit(); setSync(syncOn() ? "ok" : "off");
 })();
 </script>
 <script>
